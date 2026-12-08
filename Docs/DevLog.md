@@ -116,3 +116,67 @@ Unity imported everything with 0 errors and 0 warnings.
 | PS4 DualShock 4 | Press Cross | Jumped 0.63 m; prompts switch to "R1" / "✕" / "□" |
 
 - Console: 0 errors, 0 warnings.
+
+### Step 11: Size device, energy and size-change feel
+- `Systems/Size/SizeDevice.cs`: Small 0.3x, Normal 1x and Big 2.5x on Q/E (LB/RB).
+  - 5 energy cells. Each change costs 1 cell; one cell refills every 6 s. `AddCell` and `StealCell` are there for Tinies and energy cores.
+  - 0.25 s tween with overshoot plus squash and stretch.
+  - Growing is blocked by a capsule check: a "bonk" sound, a red flash, a shake and the `GrowBlocked` event, and no cell is spent.
+  - Events for other systems: `SizeChanged`, `GrowBlocked`, `EnergyChanged`.
+- `SizeFeedback.cs`: runtime post-processing. Small adds depth of field; Big adds a dark purple vignette and lower saturation; a blocked grow flashes red.
+- `CameraShake.cs` (trauma-based shake) and `DustPuff.cs` (dust burst using Kenney particle sprites copied into `Systems/Player/Resources/Particles`).
+- `PlayerController` rewritten with tuning per size (speed, jump, gravity), acceleration, air control, coyote time and jump buffering. A Big landing gives rumble, shake, dust and a heavy thud.
+- `ThirdPersonCamera` rewritten:
+  - Distance per size: 1 m Small, 4 m Normal, 8.5 m Big.
+  - Pivot and near clip plane scale with the player, so the camera sits low to the floor when Small.
+  - Wall collision ignores the player and Tinies.
+
+### Step 12: HUD
+- `Systems/UI/GameHUD.cs`, built entirely in code (TextMeshPro):
+  - Energy cells with a refill bar.
+  - Size label, blue when Small and orange when Big.
+  - Shrink/grow prompts that follow the device in use (Q/E, LB/RB or L1/R1).
+  - A fading hint line that rooms call with `GameHUD.Hint("...")`.
+- The HUD spawns itself in any scene that has the player, so no scene setup is needed.
+- Imported the TextMeshPro essentials (`Assets/TextMesh Pro`).
+
+### Step 13: Original music and sound effects, all generated in-project (free, no licences)
+- `Systems/Editor/AudioSynth.cs` (menu **Tools > Shrink & Grow > Generate Audio**) writes WAV files from code.
+  - It has a small set of synth voices (piano, pad, bell, music box, marimba, strings, brass, chiptune square, hum, bass), drums and a reverb.
+- **The lullaby:** an original 16-bar melody in 3/4, with a major version and a minor version for the Shadow.
+- **Music,** each piece the lullaby in that room's style:
+  - Title: piano
+  - Room 1: lab synth
+  - Room 2: jungle drums
+  - Room 3: clocktower music box, plus a boss chase
+  - Room 4: fort lullaby, plus the minor-key Shadow theme
+  - Robo & Mom: chiptune
+  - Ending: solo piano
+- **SFX:** shrink "zwip", grow "whomp", blocked bonk, no-energy, energy pickup, Tiny pop, Tiny chatter, a hummed lullaby phrase, and a portal whoosh.
+- Import settings are set automatically: music streams, SFX decompress on load, Vorbis compression.
+
+### Step 14: Clara, the customizable heroine (plus Adam and the Shadow)
+- `Systems/Editor/CharacterBuilder.cs` (menu **Tools > Shrink & Grow > Build Characters**) builds stylized characters from rounded primitives. No paid or external models are used.
+  - `Characters/ClaraModel.prefab`:
+    - 5 hairstyles (bun, ponytail, bob, long, pixie).
+    - Glasses and lab coat that can be switched on and off.
+    - The size device on her belt, with a glowing core.
+    - Colours for skin, hair and outfit come from `CharacterProfile` through `CharacterAppearance`.
+  - `Characters/AdamModel.prefab`: the 8-year-old son with his red scarf.
+  - `Characters/ShadowModel.prefab`: Clara's shape in black with glowing violet eyes. It copies the player's chosen hairstyle, glasses and coat, which sets up the reveal.
+- `Systems/Character/ProceduralAnimator.cs`: walk and run cycle, body bob, idle breathing, leaning into turns, and an airborne pose. It needs no rig or animation files and also drives NPCs.
+- `FollowTransform.cs` keeps the lab-coat sleeves on the arms. `ScaleLightWithSize.cs` keeps Clara's soft personal light in proportion to her size.
+- **`Prefabs/Player.prefab` rebuilt** from: the CharacterController, PlayerController, SizeDevice and SizeFeedback; the Clara model; and the Glow light. Sounds are assigned. The Room 4 scene instance updates automatically.
+- **Play-mode test in `Room04_Env`** (simulated keyboard):
+
+| Input | Result |
+|---|---|
+| E | Normal to Big, scale 2.50, 5 to 4 cells; HUD shows BIG in orange |
+| Q, Q | Big to Normal to Small, scale 0.30; low camera with background depth of field; HUD shows SMALL in blue |
+
+- Fixed while testing:
+  - The personal light blew Clara out when Small; it now scales with her.
+  - The camera was too far away when Small (1.5 m, now 1 m).
+  - The HUD prompt wrapped onto two lines; the panel is now wider.
+  - Replaced the `FindFirstObjectByType` calls, which are deprecated in Unity 6.4.
+- Console: 0 new errors.
