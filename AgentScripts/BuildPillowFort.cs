@@ -5,13 +5,13 @@ using UnityEngine.Rendering.Universal;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 
-// Builds Assets/_Game/Scenes/Room02_PillowFort.unity: a cozy pillow fort at dusk.
+// Builds Assets/_Game/Scenes/Room04_Env.unity: a cozy pillow fort at dusk.
 // Re-run to rebuild from scratch.
 public static class BuildPillowFort
 {
     const string Root = "Assets/_Game";
     const string Lit = "Universal Render Pipeline/Lit";
-    const string ScenePath = Root + "/Scenes/Room02_PillowFort.unity";
+    const string ScenePath = Root + "/Scenes/Room04_Env.unity";
     static System.Random rng;
 
     public static string All()
@@ -356,4 +356,5 @@ public static class BuildPillowFort
         return m;
     }
 }
+
 

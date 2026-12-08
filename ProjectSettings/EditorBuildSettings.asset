@@ -6,10 +6,40 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/_Game/Scenes/Room01_Bedroom.unity
+    path: Assets/_Game/Scenes/Boot.unity
+    guid: 8d253ad30cad39b4fb9fb25891c01b2a
+  - enabled: 1
+    path: Assets/_Game/Scenes/Title.unity
+    guid: 69ea0fbac0191a343b822465df741381
+  - enabled: 1
+    path: Assets/_Game/Scenes/Home_Env.unity
     guid: 1fdf4a2d715a52645bb37520fdf8691e
   - enabled: 1
-    path: Assets/_Game/Scenes/Room02_PillowFort.unity
+    path: Assets/_Game/Scenes/Home_Gameplay.unity
+    guid: b380468cb9402554a9d54ef605cc45f0
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room01_Env.unity
+    guid: 5a9b974a62b94e944a5d8dc2be70f9fd
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room01_Gameplay.unity
+    guid: ab5af8e9fce1213419f843a220dd417a
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room02_Env.unity
+    guid: d31306fc9a99b104a916e242e9e6cb38
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room02_Gameplay.unity
+    guid: 8d48c6ee340e9254fb7682b43396f977
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room03_Env.unity
+    guid: 66858007f6d82c941a863dbf139ad44c
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room03_Gameplay.unity
+    guid: db776da8a3ba2bb4b89a6ca77a496de1
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room04_Env.unity
     guid: 2b5bc59f1d3e5dc43945729e1a3d122c
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room04_Gameplay.unity
+    guid: adc4335d4de0c5a448767934ed214f48
   m_configObjects:
     com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}

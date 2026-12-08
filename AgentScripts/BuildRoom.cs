@@ -87,7 +87,7 @@ public static class BuildRoom
     public static string BuildScene()
     {
         log.Clear();
-        var scene = EditorSceneManager.OpenScene($"{Root}/Scenes/Room01_Bedroom.unity", OpenSceneMode.Single);
+        var scene = EditorSceneManager.OpenScene($"{Root}/Scenes/Home_Env.unity", OpenSceneMode.Single);
         foreach (var n in new[] { "Room", "Lighting", "Global Volume" })
         {
             var old = GameObject.Find(n);
@@ -341,4 +341,5 @@ public static class BuildRoom
         return m;
     }
 }
+
 
