@@ -4,5 +4,12 @@
 EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
-  m_Scenes: []
-  m_configObjects: {}
+  m_Scenes:
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room01_Bedroom.unity
+    guid: 1fdf4a2d715a52645bb37520fdf8691e
+  - enabled: 1
+    path: Assets/_Game/Scenes/Room02_PillowFort.unity
+    guid: 2b5bc59f1d3e5dc43945729e1a3d122c
+  m_configObjects:
+    com.unity.dt.app-ui: {fileID: 11400000, guid: 1b1c20d82303e4b5781c3ef50ac1449f, type: 2}
