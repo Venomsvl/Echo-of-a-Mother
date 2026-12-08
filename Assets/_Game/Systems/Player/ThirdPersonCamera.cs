@@ -39,10 +39,11 @@ public class ThirdPersonCamera : MonoBehaviour
     {
         if (target == null) return;
 
-        Vector2 look = Vector2.zero;
-        if (Mouse.current != null) look += Mouse.current.delta.ReadValue() * mouseSensitivity;
-        if (Gamepad.current != null) look += Gamepad.current.rightStick.ReadValue() * stickSensitivity * Time.deltaTime;
-        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        // Mouse gives a per-frame delta; a stick gives a rate, so scale it by time.
+        Vector2 raw = GameInput.Look.ReadValue<Vector2>();
+        bool fromStick = GameInput.Look.activeControl?.device is Gamepad;
+        Vector2 look = fromStick ? raw * stickSensitivity * Time.deltaTime : raw * mouseSensitivity;
+        if (GameInput.Pause.WasPressedThisFrame())
         {
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;

@@ -91,3 +91,28 @@ Copied only the needed files from the downloads (FBX models, PNG textures, OGG s
 | `UI/Kenney_UIPack` | UI sprites and fonts |
 
 Unity imported everything with 0 errors and 0 warnings.
+
+### Step 9: Recorded GDD Update 1
+- `Docs/GDD_Update_01.md`: the Room 4 TV puzzle ("Robo & Mom"), full controller support, and the new timings. "Layla" is written as Clara.
+- Design note added: the security-tape figure wears a lab coat, and since the lab coat is a customization option, the tape copies the player's choice.
+
+### Step 10: Full controller support (Xbox, PS4, PS5)
+- **Input actions asset.** Generated from code by `AgentScripts/BuildInput.cs` into `Assets/_Game/Systems/Player/Resources/GameControls.inputactions`.
+  - Two control schemes: **Keyboard&Mouse** and **Gamepad**.
+  - **Gameplay** map: Move, Look, Jump, Sprint, Shrink, Grow, UseTool, SwitchTool, Interact, Pause, bound exactly as in the GDD table.
+  - **UI** map: Navigate (stick, D-pad, WASD, arrows), Submit, Cancel, Point, Click, ScrollWheel, Unpause, so every menu works without a mouse.
+- **New scripts in `Assets/_Game/Systems/Player/`:**
+  - `GameInput.cs`: one shared copy of the actions for every script; `UseMenus(true/false)` swaps between gameplay and menu controls.
+  - `InputDeviceTracker.cs`: remembers the last device used (keyboard/mouse, Xbox, or PlayStation) and raises `Changed`. DualShock 4 and DualSense count as PlayStation.
+  - `ButtonPrompts.cs`: prompt text per action and device, for example Grow is "E", "RB" or "R1" and Jump is "Space", "A" or "✕".
+  - `Rumble.cs`: `Rumble.Grow()`, `Rumble.BigLanding()`, `Rumble.BossHit()`. Motors always stop afterwards.
+- `PlayerController` and `ThirdPersonCamera` now read `GameInput` instead of devices directly, and both moved to `Systems/Player` (GUIDs kept, so scene references still work). The SoftenEdges tool moved to `Systems/Editor`.
+- **Play-mode test** in `Room04_Env` with simulated devices:
+
+| Device | Test | Result |
+|---|---|---|
+| Keyboard | Hold W | Moved 2.48 m; prompts show keyboard keys |
+| Xbox controller | Push left stick | Moved 1.24 m; prompts switch to "RB" / "A" |
+| PS4 DualShock 4 | Press Cross | Jumped 0.63 m; prompts switch to "R1" / "✕" / "□" |
+
+- Console: 0 errors, 0 warnings.

@@ -1,9 +1,9 @@
 using UnityEngine;
-using UnityEngine.InputSystem;
 
 /// <summary>
-/// Third-person movement on a CharacterController, using the new Input System.
-/// WASD / left stick = move, Shift / left stick press = sprint, Space / South button = jump.
+/// Third-person movement on a CharacterController, using the GameInput actions
+/// (Keyboard&Mouse and Gamepad schemes: Xbox, PS4, PS5).
+/// WASD / left stick = move, Shift / L3 = sprint, Space / A / Cross = jump.
 /// Movement is relative to the camera.
 /// </summary>
 [RequireComponent(typeof(CharacterController))]
@@ -35,11 +35,9 @@ public class PlayerController : MonoBehaviour
 
     void Update()
     {
-        Vector2 moveInput = ReadMove();
-        bool sprint = (Keyboard.current?.leftShiftKey.isPressed ?? false)
-                      || (Gamepad.current?.leftStickButton.isPressed ?? false);
-        bool jump = (Keyboard.current?.spaceKey.wasPressedThisFrame ?? false)
-                    || (Gamepad.current?.buttonSouth.wasPressedThisFrame ?? false);
+        Vector2 moveInput = Vector2.ClampMagnitude(GameInput.Move.ReadValue<Vector2>(), 1f);
+        bool sprint = GameInput.Sprint.IsPressed();
+        bool jump = GameInput.Jump.WasPressedThisFrame();
 
         // Camera-relative direction on the ground plane.
         Vector3 forward = Vector3.forward, right = Vector3.right;
@@ -71,21 +69,5 @@ public class PlayerController : MonoBehaviour
         verticalVelocity += gravity * Time.deltaTime;
 
         controller.Move((horizontalVelocity + Vector3.up * verticalVelocity) * Time.deltaTime);
-    }
-
-    static Vector2 ReadMove()
-    {
-        Vector2 v = Vector2.zero;
-        var kb = Keyboard.current;
-        if (kb != null)
-        {
-            if (kb.wKey.isPressed) v.y += 1;
-            if (kb.sKey.isPressed) v.y -= 1;
-            if (kb.dKey.isPressed) v.x += 1;
-            if (kb.aKey.isPressed) v.x -= 1;
-        }
-        if (Gamepad.current != null)
-            v += Gamepad.current.leftStick.ReadValue();
-        return Vector2.ClampMagnitude(v, 1f);
     }
 }
