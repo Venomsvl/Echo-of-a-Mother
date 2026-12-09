@@ -17,7 +17,16 @@ public static class GameInput
             if (asset == null)
             {
                 asset = Object.Instantiate(Resources.Load<InputActionAsset>("GameControls"));
-                asset.FindActionMap("Gameplay").Enable();
+                var map = asset.FindActionMap("Gameplay");
+                // Crawl (added in code): C / Left Ctrl, B on Xbox, Circle on PlayStation.
+                if (map.FindAction("Crawl") == null)
+                {
+                    var crawl = map.AddAction("Crawl", InputActionType.Button);
+                    crawl.AddBinding("<Keyboard>/c");
+                    crawl.AddBinding("<Keyboard>/leftCtrl");
+                    crawl.AddBinding("<Gamepad>/buttonEast");
+                }
+                map.Enable();
             }
             return asset;
         }
@@ -36,6 +45,7 @@ public static class GameInput
     public static InputAction SwitchTool => Gameplay["SwitchTool"];
     public static InputAction Interact => Gameplay["Interact"];
     public static InputAction Pause => Gameplay["Pause"];
+    public static InputAction Crawl => Gameplay["Crawl"];
 
     /// <summary>Switch between gameplay controls and menu controls (pause, title screen).</summary>
     public static void UseMenus(bool menus)

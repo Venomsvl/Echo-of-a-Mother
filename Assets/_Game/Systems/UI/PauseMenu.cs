@@ -54,7 +54,7 @@ public class PauseMenu : MonoBehaviour
     {
         paused = on;
         root.SetActive(on);
-        if (on && controls) controls.text = RoomDirector.Format("{Shrink} shrink     {Grow} grow     {Jump} jump     {Interact} interact");
+        if (on && controls) controls.text = RoomDirector.Format("{Shrink} shrink     {Grow} grow     {Jump} jump     {Crawl} crawl     {Interact} interact");
         menu.enabled = on;
         Time.timeScale = on ? 0f : 1f;
         AudioListener.pause = on;

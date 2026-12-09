@@ -35,8 +35,16 @@ public class ClaraLook : MonoBehaviour
             {
                 if (!mats[i]) continue;
                 string n = (mats[i].name + " " + r.name).ToLowerInvariant();
+                string mn = mats[i].name.ToLowerInvariant();
                 Color? c = null;
                 if (shadowVersion) c = shadowColor;
+                // The rigged model names its parts explicitly (Clara_Skin, Clara_Jacket, ...).
+                else if (mn.EndsWith("_skin")) c = p.Skin;
+                else if (mn.EndsWith("_hair")) c = p.Hair;
+                else if (mn.EndsWith("_jacket")) c = p.Outfit;
+                else if (mn.EndsWith("_top")) c = p.Top;
+                else if (mn.EndsWith("_pants")) c = p.Pants;
+                else if (mn.EndsWith("_shoes")) c = p.Shoes;
                 else if (Has(n, hairKeys)) c = p.Hair;
                 else if (Has(n, outfitKeys)) c = p.Outfit;
                 else if (Has(n, skinKeys)) c = Color.Lerp(Color.white, p.Skin, 0.85f);

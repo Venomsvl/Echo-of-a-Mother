@@ -46,7 +46,7 @@ public class HumanoidAnimDriver : MonoBehaviour
         if (player)
         {
             var v = player.Velocity; v.y = 0;
-            speed = v.magnitude / scale;
+            speed = player.Crawling ? 0f : v.magnitude / scale; // the crawl pose does the limbs
             grounded = player.IsGrounded;
             float vy = player.Velocity.y;
             if (wasGrounded && !grounded && vy > 0.5f) animator.SetTrigger(Jump);

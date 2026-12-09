@@ -16,6 +16,9 @@ public class CharacterProfile
     public int outfitColor = 0;
     public bool glasses = true;
     public bool labCoat = true;
+    public int topColor = 0;
+    public int pantsColor = 0;
+    public int shoesColor = 0;
 
     // Palettes the character creator cycles through.
     public static readonly Color[] SkinTones =
@@ -34,6 +37,25 @@ public class CharacterProfile
         new Color(0.85f, 0.55f, 0.25f), new Color(0.22f, 0.22f, 0.28f), new Color(0.8f, 0.3f, 0.3f),
     };
 
+    public static readonly Color[] TopColors =
+    {
+        new Color(0.93f, 0.91f, 0.87f), new Color(0.15f, 0.15f, 0.17f), new Color(0.95f, 0.78f, 0.35f),
+        new Color(0.85f, 0.55f, 0.65f), new Color(0.45f, 0.7f, 0.85f), new Color(0.55f, 0.75f, 0.5f),
+    };
+    public static readonly Color[] PantsColors =
+    {
+        new Color(0.32f, 0.36f, 0.3f), new Color(0.2f, 0.24f, 0.36f), new Color(0.12f, 0.12f, 0.14f),
+        new Color(0.72f, 0.64f, 0.5f), new Color(0.45f, 0.3f, 0.22f), new Color(0.6f, 0.62f, 0.66f),
+    };
+    public static readonly Color[] ShoesColors =
+    {
+        new Color(0.95f, 0.95f, 0.95f), new Color(0.12f, 0.12f, 0.13f), new Color(0.85f, 0.25f, 0.25f),
+        new Color(0.3f, 0.45f, 0.8f), new Color(0.55f, 0.38f, 0.25f), new Color(0.95f, 0.8f, 0.3f),
+    };
+
+    public Color Top => TopColors[Mathf.Clamp(topColor, 0, TopColors.Length - 1)];
+    public Color Pants => PantsColors[Mathf.Clamp(pantsColor, 0, PantsColors.Length - 1)];
+    public Color Shoes => ShoesColors[Mathf.Clamp(shoesColor, 0, ShoesColors.Length - 1)];
     public Color Skin => SkinTones[Mathf.Clamp(skinTone, 0, SkinTones.Length - 1)];
     public Color Hair => HairColors[Mathf.Clamp(hairColor, 0, HairColors.Length - 1)];
     public Color Outfit => OutfitColors[Mathf.Clamp(outfitColor, 0, OutfitColors.Length - 1)];

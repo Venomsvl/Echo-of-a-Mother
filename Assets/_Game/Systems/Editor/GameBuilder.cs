@@ -84,12 +84,16 @@ public static class GameBuilder
         var steps = Enumerable.Range(0, 5).Select(i => Clip("footstep_carpet_00" + i)).Where(c => c).ToArray();
         var land = Clip("impactSoft_medium_000");
 
-        var clara = MakeHumanoid(AssetDatabase.LoadAssetAtPath<GameObject>(ClaraFbx), "ClaraHuman", 1.72f, controller, steps, land);
+        // The new Clara: Woman_01 rigged onto the Ch22 skeleton by CharacterRigger.
+        if (!AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.ClaraPrefab)) CharacterRigger.RigAll();
+        var claraModel = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.ClaraPrefab) ?? AssetDatabase.LoadAssetAtPath<GameObject>(ClaraFbx);
+        var clara = MakeHumanoid(claraModel, "ClaraHuman", 1.72f, controller, steps, land);
         clara.AddComponent<ClaraLook>();
+        clara.AddComponent<CrawlPose>(); // only does anything under a PlayerController
         var claraPrefab = PrefabUtility.SaveAsPrefabAsset(clara, $"{CharDir}/ClaraHuman.prefab");
         UnityEngine.Object.DestroyImmediate(clara);
 
-        var shadow = MakeHumanoid(AssetDatabase.LoadAssetAtPath<GameObject>(ClaraFbx), "ShadowHuman", 1.72f, controller, steps, land);
+        var shadow = MakeHumanoid(claraModel, "ShadowHuman", 1.72f, controller, steps, land);
         shadow.AddComponent<ClaraLook>().shadowVersion = true;
         var anim = shadow.GetComponent<Animator>();
         var head = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
@@ -121,7 +125,9 @@ public static class GameBuilder
             ("DefaultMalePolyart", "TinyB", new Color(1f, 0.85f, 0.55f)),
             ("DefaultMalePolyart", "AdamKid", Color.white) })
         {
-            var p = AssetDatabase.LoadAssetAtPath<GameObject>(br + src + ".prefab");
+            // Adam is the new rigged boy; the Tinies stay polyart.
+            var p = name == "AdamKid" ? AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.AdamPrefab) ?? AssetDatabase.LoadAssetAtPath<GameObject>(br + src + ".prefab")
+                                      : AssetDatabase.LoadAssetAtPath<GameObject>(br + src + ".prefab");
             if (!p) continue;
             var g = (GameObject)PrefabUtility.InstantiatePrefab(p);
             PrefabUtility.UnpackPrefabInstance(g, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
@@ -397,25 +403,30 @@ public static class GameBuilder
     }
 
     /// <summary>A low hatch Clara can only enter when Small, with a glowing switch inside.</summary>
-    static SizeZone AddVent(Room r, Vector3 pos, Material shell)
+    /// <param name="crawlable">A crawl-height opening (Clara crawls in at normal size, or shrinks);
+    /// otherwise a tiny hatch only Small Clara fits through.</param>
+    static SizeZone AddVent(Room r, Vector3 pos, Material shell, bool crawlable = false)
     {
         var root = Group("Vent", r.root);
         root.position = pos;
         root.rotation = Quaternion.Euler(0, r.yaw + 180f, 0);
         Vector3 L(float x, float y, float z) => root.TransformPoint(new Vector3(x, y, z));
         var rot = root.eulerAngles;
-        Prim(PrimitiveType.Cube, "Roof", root, L(0, 1.75f, 0), new Vector3(2.4f, 0.1f, 2.4f), shell, true, rot);
-        Prim(PrimitiveType.Cube, "Back", root, L(0, 0.85f, -1.15f), new Vector3(2.4f, 1.8f, 0.1f), shell, true, rot);
-        Prim(PrimitiveType.Cube, "SideL", root, L(-1.15f, 0.85f, 0), new Vector3(0.1f, 1.8f, 2.4f), shell, true, rot);
-        Prim(PrimitiveType.Cube, "SideR", root, L(1.15f, 0.85f, 0), new Vector3(0.1f, 1.8f, 2.4f), shell, true, rot);
-        Prim(PrimitiveType.Cube, "FrontTop", root, L(0, 1.1f, 1.15f), new Vector3(2.4f, 1.3f, 0.1f), shell, true, rot);
+        float h = crawlable ? 1.2f : 1.8f;          // outer height
+        float gap = crawlable ? 0.95f : 0.45f;      // opening height
+        Prim(PrimitiveType.Cube, "Roof", root, L(0, h - 0.05f, 0), new Vector3(2.4f, 0.1f, 2.4f), shell, true, rot);
+        Prim(PrimitiveType.Cube, "Back", root, L(0, h * 0.5f, -1.15f), new Vector3(2.4f, h, 0.1f), shell, true, rot);
+        Prim(PrimitiveType.Cube, "SideL", root, L(-1.15f, h * 0.5f, 0), new Vector3(0.1f, h, 2.4f), shell, true, rot);
+        Prim(PrimitiveType.Cube, "SideR", root, L(1.15f, h * 0.5f, 0), new Vector3(0.1f, h, 2.4f), shell, true, rot);
+        Prim(PrimitiveType.Cube, "FrontTop", root, L(0, (gap + h) * 0.5f, 1.15f), new Vector3(2.4f, h - gap, 0.1f), shell, true, rot);
         var grille = Mat("Vent_Grille", new Color(0.2f, 0.22f, 0.25f), 0.7f, 0.8f, new Color(1f, 0.5f, 0.1f) * 0.6f);
-        Prim(PrimitiveType.Cube, "Lip", root, L(0, 0.47f, 1.2f), new Vector3(2.4f, 0.04f, 0.04f), grille, false, rot);
+        Prim(PrimitiveType.Cube, "Lip", root, L(0, gap + 0.02f, 1.2f), new Vector3(2.4f, 0.04f, 0.04f), grille, false, rot);
         var sw = Prim(PrimitiveType.Cube, "Switch", root, L(0, 0.15f, -0.9f), new Vector3(0.3f, 0.3f, 0.1f), Mat("Switch_Glow", Color.black, 0.5f, 0f, new Color(1f, 0.5f, 0.1f) * 3f), false, rot);
         PointLight(root, L(0, 0.3f, -0.6f), new Color(1f, 0.55f, 0.2f), 2f, 2.5f);
         var zone = AddZone(r, L(0, 0, -0.5f), "VentSwitch", SizeZone.Need.Small, new Vector3(2f, 1f, 1.2f));
         zone.transform.rotation = root.rotation;
         zone.indicator = sw.GetComponent<Renderer>();
+        zone.crawlCounts = crawlable;
         return zone;
     }
 
@@ -562,7 +573,7 @@ public static class GameBuilder
 
         var shell = Mat("Lab_Shell", new Color(0.55f, 0.6f, 0.68f), 0.7f, 0.6f);
         var ventPos = Ahead(r, 6f, 3f);
-        var vent = AddVent(r, ventPos, shell);
+        var vent = AddVent(r, ventPos, shell, true);
         var arena = Ahead(r, 14f);
         var nodes = Spread(r.open.Where(p => (p - arena).magnitude < 12f).ToList(), 3, ventPos, 4f)
             .Select((p, i) => AddNode(r, p, "FloorNode" + (i + 1), new Color(1f, 0.25f, 0.35f))).ToArray();
@@ -604,8 +615,8 @@ public static class GameBuilder
             B("WARDEN-7", "UNREGISTERED LIFEFORM. SIZE: IRREGULAR. INITIATING CORRECTION.", 3.6f, onBoss),
             B("Clara", "Its power runs through those floor nodes. If I were big enough to smash them...", 4f, onClara));
         r.director.objectives = new Objective[] { vent, bc };
-        r.director.objectiveHints = new[] { "The door controls are inside that low vent. Shrink with {Shrink} to crawl in.", "Grow with {Grow}, jump ({Jump}) and land on the 3 glowing floor nodes!" };
-        r.director.objectiveIntros = new[] { Story("VentIntro", r.root, B("Clara", "A maintenance vent. Far too small for me... for now.", 3.2f, onVent)), bossIntro };
+        r.director.objectiveHints = new[] { "The door controls are inside that low vent. Crawl in with {Crawl} (or shrink with {Shrink}).", "Grow with {Grow}, jump ({Jump}) and land on the 3 glowing floor nodes!" };
+        r.director.objectiveIntros = new[] { Story("VentIntro", r.root, B("Clara", "A maintenance vent. Too low to walk into... I'll have to crawl.", 3.2f, onVent)), bossIntro };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
             B("", "Warden-7 crashes. From its wreck, Clara builds the Grapple Glove.", 4f, onBoss),

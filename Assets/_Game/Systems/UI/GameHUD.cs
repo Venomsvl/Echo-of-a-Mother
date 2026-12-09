@@ -63,7 +63,7 @@ public class GameHUD : MonoBehaviour
         refill.sprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, 4, 4), Vector2.one * 0.5f);
 
         sizeLabel = Text("Size", panel, new Vector2(0, 0.5f), new Vector2(260, 14), new Vector2(150, 40), 30, TextAlignmentOptions.Left);
-        promptLabel = Text("Prompt", panel, new Vector2(0, 0.5f), new Vector2(260, -22), new Vector2(290, 30), 20, TextAlignmentOptions.Left);
+        promptLabel = Text("Prompt", panel, new Vector2(0, 0.5f), new Vector2(260, -22), new Vector2(420, 30), 20, TextAlignmentOptions.Left);
         promptLabel.color = new Color(1f, 1f, 1f, 0.7f);
 
         // Hint line, bottom centre.
@@ -146,7 +146,7 @@ public class GameHUD : MonoBehaviour
         sizeLabel.text = device.Size.ToString().ToUpper();
         sizeLabel.color = device.Size == PlayerSize.Small ? new Color(0.45f, 0.8f, 1f)
                         : device.Size == PlayerSize.Big ? new Color(1f, 0.62f, 0.3f) : Color.white;
-        promptLabel.text = $"{ButtonPrompts.For(GameAction.Shrink)} shrink   {ButtonPrompts.For(GameAction.Grow)} grow";
+        promptLabel.text = $"{ButtonPrompts.For(GameAction.Shrink)} shrink   {ButtonPrompts.For(GameAction.Grow)} grow   {ButtonPrompts.For(GameAction.Crawl)} crawl";
 
         UpdateMarker();
 

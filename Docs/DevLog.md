@@ -279,3 +279,23 @@ For each room it:
 - **Tested in play mode:**
   - Shrink, then grow at the Room 1 spawn, inside the vent, and pressed against a wall (stepped out 0.35 m and grew); Big works too.
   - The marker points to the vent in Room 1 and to Adam, then the workbench, in Home.
+
+### Step 21: New Clara and Adam, clothes customization, crawling
+- **New characters.**
+  - Clara is now `Woman_01` (cropped jacket, top, cargo pants, trainers).
+  - Adam is the new Mixamo-rigged boy (open jacket, tee, jeans, trainers). His idle, walk, run and sitting clips were imported as humanoid.
+- **Rigging Woman_01** (`Systems/Editor/CharacterRigger.cs`, menu **Tools > Shrink & Grow > Rig New Characters**).
+  - The sculpt had no skeleton and 590k vertices.
+  - It's simplified to 50k vertices, lined up with the old Ch22 Clara (same T-pose, best of 4 facings, 1.8% fit error), and given that rig's skin weights.
+  - Weights come from the nearest 8 template vertices and are never taken across left/right limbs.
+  - The result plays every existing humanoid animation.
+- **Garment parts.** Both models are split into Skin / Hair / Jacket / Top / Pants / Shoes materials by bone and position.
+- **Customizer:** skin tone, hair colour, jacket, top, pants, shoes and glasses. The choices apply to Clara everywhere: Title, gameplay, cutscenes and the Shadow.
+- **Supplied clothing FBXs** (jacket, pants, t-shirts) are imported under `Characters/Source/Clothes`. They are unrigged meshes in a different pose, so they can't be worn yet. The clothes sculpted onto Woman_01 are what the customizer recolours.
+- **Crawling.**
+  - Press **C / Left Ctrl** (B on Xbox, ○ on PlayStation) to crawl. Clara also drops into a crawl automatically when walking into a low opening, and stands back up once there's headroom.
+  - While crawling: a lower collision capsule, 42% speed, no sprint, and jump means stand up. If there's no room, a hint says "Not enough room to stand up here."
+  - `Player/CrawlPose.cs` is a procedural hands-and-knees pose that works on any humanoid rig. Hips drop to knee height, the torso tips forward, the head stays up, and arms and legs swing in a diagonal gait.
+  - Room 1's vent is now a crawl-height duct (0.95 m opening), and crawling inside counts. Room 3's mouse-hole is still shrink-only.
+- **Title and creator text** sit further in from the left edge.
+- **Tested in play mode:** Title margin; creator options; Home with both new characters animating; crawl pose in Room 1; zones, prompts and hints.

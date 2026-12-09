@@ -28,12 +28,19 @@ public class PlayerController : MonoBehaviour
     public float coyoteTime = 0.12f;
     public float jumpBuffer = 0.12f;
 
+    [Header("Crawl (C / B / Circle, or automatic in low gaps)")]
+    public float crawlHeight = 0.8f;        // CharacterController height while crawling (unscaled)
+    public float crawlSpeedFactor = 0.42f;
+
     [Header("References")]
     public Transform cameraTransform;
     public AudioClip bigLandingSound;
     public AudioClip jumpSound;
 
     public bool InputLocked { get; set; }
+    public bool Crawling { get; private set; }
+    /// <summary>Gait cycle for the crawl pose (advances with distance crawled).</summary>
+    public float CrawlPhase { get; private set; }
     public bool IsGrounded => controller.isGrounded;
     public float Speed01 { get; private set; }
     public Vector3 Velocity => horizontalVelocity + Vector3.up * verticalVelocity;
@@ -51,6 +58,9 @@ public class PlayerController : MonoBehaviour
     float verticalVelocity;
     float lastGrounded = -1f, lastJumpPressed = -1f;
     bool wasGrounded;
+    float standHeight; Vector3 standCenter;
+    bool autoCrawl; float clearTime;
+    int mask;
 
     void Awake()
     {
@@ -59,6 +69,39 @@ public class PlayerController : MonoBehaviour
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
         if (cameraTransform == null && Camera.main != null) cameraTransform = Camera.main.transform;
+        standHeight = controller.height;
+        standCenter = controller.center;
+        mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
+    }
+
+    void SetCrawl(bool on, bool auto = false)
+    {
+        Crawling = on;
+        autoCrawl = on && auto;
+        clearTime = 0f;
+        controller.height = on ? crawlHeight : standHeight;
+        controller.center = on ? new Vector3(standCenter.x, crawlHeight * 0.5f + (standCenter.y - standHeight * 0.5f), standCenter.z) : standCenter;
+    }
+
+    /// <summary>Is there room to stand up here?</summary>
+    public bool CanStand()
+    {
+        float sc = transform.lossyScale.y;
+        float r = controller.radius * sc * 0.9f;
+        var p = transform.position;
+        return !Physics.CheckCapsule(p + Vector3.up * (r + 0.05f * sc), p + Vector3.up * (standHeight * sc - r), r, mask, QueryTriggerInteraction.Ignore);
+    }
+
+    /// <summary>A low opening ahead: blocked at chest/head height, clear at crawl height.</summary>
+    bool LowGapAhead(Vector3 dir)
+    {
+        float sc = transform.lossyScale.y;
+        var p = transform.position;
+        float reach = (controller.radius + 0.45f) * sc;
+        bool high = Physics.Raycast(p + Vector3.up * standHeight * 0.58f * sc, dir, reach, mask, QueryTriggerInteraction.Ignore)
+                 || Physics.Raycast(p + Vector3.up * standHeight * 0.75f * sc, dir, reach, mask, QueryTriggerInteraction.Ignore);
+        bool lowFree = !Physics.Raycast(p + Vector3.up * crawlHeight * 0.45f * sc, dir, reach + 0.3f * sc, mask, QueryTriggerInteraction.Ignore);
+        return high && lowFree;
     }
 
     SizeTuning Tuning => size == null ? normal : size.Size == PlayerSize.Small ? small : size.Size == PlayerSize.Big ? big : normal;
@@ -79,13 +122,36 @@ public class PlayerController : MonoBehaviour
         }
         Vector3 moveDir = forward * moveInput.y + right * moveInput.x;
 
+        // Crawling: toggle with the Crawl button, drop down automatically at low openings,
+        // and stand back up once there's room (only automatically if the crawl was automatic).
+        bool groundedNow = controller.isGrounded;
+        if (!InputLocked && GameInput.Crawl.WasPressedThisFrame())
+        {
+            if (!Crawling) { if (groundedNow) SetCrawl(true); }
+            else if (CanStand()) SetCrawl(false);
+            else GameHUD.Hint("Not enough room to stand up here.", 2f);
+        }
+        if (!Crawling && groundedNow && moveDir.sqrMagnitude > 0.04f && LowGapAhead(moveDir.normalized)) SetCrawl(true, true);
+        if (Crawling && autoCrawl)
+        {
+            clearTime = CanStand() ? clearTime + Time.deltaTime : 0f;
+            if (clearTime > 0.35f) SetCrawl(false);
+        }
+        if (Crawling)
+        {
+            sprint = false;
+            if (lastJumpPressed > 0f && CanStand()) SetCrawl(false); // jump = stand up
+            lastJumpPressed = -1f;
+        }
+
         // Smooth acceleration toward the target speed (less control in the air).
         bool grounded = controller.isGrounded;
         if (grounded) lastGrounded = Time.time;
-        float targetSpeed = sprint ? tune.sprintSpeed : tune.walkSpeed;
+        float targetSpeed = (sprint ? tune.sprintSpeed : tune.walkSpeed) * (Crawling ? crawlSpeedFactor : 1f);
         float accel = acceleration * (grounded ? 1f : airControl);
         horizontalVelocity = Vector3.MoveTowards(horizontalVelocity, moveDir * targetSpeed, accel * targetSpeed * 0.35f * Time.deltaTime);
         Speed01 = horizontalVelocity.magnitude / Mathf.Max(0.01f, tune.sprintSpeed);
+        CrawlPhase += horizontalVelocity.magnitude / Mathf.Max(0.05f, transform.lossyScale.y) * Time.deltaTime * 5.5f;
 
         // Turn toward the direction of movement.
         if (moveDir.sqrMagnitude > 0.001f)

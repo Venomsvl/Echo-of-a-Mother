@@ -33,14 +33,14 @@ public class TitleScreen : MonoBehaviour
         // Main menu.
         var main = UIKit.Stretch("Main", root.transform);
         mainGroup = main.gameObject.AddComponent<CanvasGroup>();
-        var vignette = UIKit.Rect("Shade", main, 0f, 0.5f, Vector2.zero, new Vector2(1100, 1400), new Vector2(0f, 0.5f));
+        var vignette = UIKit.Rect("Shade", main, 0f, 0.5f, Vector2.zero, new Vector2(1250, 1400), new Vector2(0f, 0.5f));
         UIKit.Image(vignette, new Color(0.04f, 0.02f, 0.08f, 0.55f));
-        var title = UIKit.Text(UIKit.Rect("Title", main, 0f, 0.5f, new Vector2(120, 260), new Vector2(1000, 260), new Vector2(0f, 0.5f)),
+        var title = UIKit.Text(UIKit.Rect("Title", main, 0f, 0.5f, new Vector2(230, 260), new Vector2(1000, 260), new Vector2(0f, 0.5f)),
             "Echo of a\nMother", 120, TextAlignmentOptions.Left, new Color(1f, 0.93f, 0.82f), true);
         title.lineSpacing = -18;
-        UIKit.Text(UIKit.Rect("Tag", main, 0f, 0.5f, new Vector2(126, 90), new Vector2(1000, 60), new Vector2(0f, 0.5f)),
+        UIKit.Text(UIKit.Rect("Tag", main, 0f, 0.5f, new Vector2(236, 90), new Vector2(1000, 60), new Vector2(0f, 0.5f)),
             "Shrink. Grow. Remember.", 36, TextAlignmentOptions.Left, new Color(1f, 0.78f, 0.5f, 0.85f)).fontStyle = FontStyles.Italic;
-        var list = UIKit.Rect("Menu", main, 0f, 0.5f, new Vector2(130, -10), new Vector2(900, 400), new Vector2(0f, 1f));
+        var list = UIKit.Rect("Menu", main, 0f, 0.5f, new Vector2(240, -10), new Vector2(900, 400), new Vector2(0f, 1f));
         mainMenu = list.gameObject.AddComponent<MenuList>();
         mainMenu.moveSound = moveSound; mainMenu.submitSound = submitSound;
         if (Game.SavedProgress >= 2)
@@ -57,17 +57,20 @@ public class TitleScreen : MonoBehaviour
         // Character creator.
         var cre = UIKit.Stretch("Creator", root.transform);
         creatorGroup = cre.gameObject.AddComponent<CanvasGroup>();
-        UIKit.Image(UIKit.Rect("Panel", cre, 0f, 0.5f, Vector2.zero, new Vector2(900, 1400), new Vector2(0f, 0.5f)), new Color(0.04f, 0.02f, 0.08f, 0.6f));
-        UIKit.Text(UIKit.Rect("Head", cre, 0f, 0.5f, new Vector2(170, 330), new Vector2(800, 100), new Vector2(0f, 0.5f)), "Dr. Clara Wren", 72, TextAlignmentOptions.Left, new Color(1f, 0.93f, 0.82f), true);
-        UIKit.Text(UIKit.Rect("Sub", cre, 0f, 0.5f, new Vector2(172, 265), new Vector2(800, 50), new Vector2(0f, 0.5f)), "Make her yours. Your choices follow her everywhere.", 28, TextAlignmentOptions.Left, new Color(1f, 1f, 1f, 0.6f));
-        var clist = UIKit.Rect("Options", cre, 0f, 0.5f, new Vector2(130, 190), new Vector2(800, 600), new Vector2(0f, 1f));
+        UIKit.Image(UIKit.Rect("Panel", cre, 0f, 0.5f, Vector2.zero, new Vector2(1000, 1400), new Vector2(0f, 0.5f)), new Color(0.04f, 0.02f, 0.08f, 0.6f));
+        UIKit.Text(UIKit.Rect("Head", cre, 0f, 0.5f, new Vector2(240, 330), new Vector2(800, 100), new Vector2(0f, 0.5f)), "Dr. Clara Wren", 72, TextAlignmentOptions.Left, new Color(1f, 0.93f, 0.82f), true);
+        UIKit.Text(UIKit.Rect("Sub", cre, 0f, 0.5f, new Vector2(242, 265), new Vector2(800, 50), new Vector2(0f, 0.5f)), "Make her yours. Your choices follow her everywhere.", 28, TextAlignmentOptions.Left, new Color(1f, 1f, 1f, 0.6f));
+        var clist = UIKit.Rect("Options", cre, 0f, 0.5f, new Vector2(200, 190), new Vector2(800, 600), new Vector2(0f, 1f));
         editing = CharacterProfile.Current.Clone();
         creator = clist.gameObject.AddComponent<MenuList>();
-        creator.fontSize = 38; creator.spacing = 66;
+        creator.fontSize = 34; creator.spacing = 54;
         creator.moveSound = moveSound; creator.submitSound = submitSound;
         creator.AddOption("Skin tone", () => (editing.skinTone + 1) + " / " + CharacterProfile.SkinTones.Length, d => { editing.skinTone = Wrap(editing.skinTone + d, CharacterProfile.SkinTones.Length); Preview(); });
         creator.AddOption("Hair colour", () => (editing.hairColor + 1) + " / " + CharacterProfile.HairColors.Length, d => { editing.hairColor = Wrap(editing.hairColor + d, CharacterProfile.HairColors.Length); Preview(); });
-        creator.AddOption("Outfit colour", () => (editing.outfitColor + 1) + " / " + CharacterProfile.OutfitColors.Length, d => { editing.outfitColor = Wrap(editing.outfitColor + d, CharacterProfile.OutfitColors.Length); Preview(); });
+        creator.AddOption("Jacket", () => (editing.outfitColor + 1) + " / " + CharacterProfile.OutfitColors.Length, d => { editing.outfitColor = Wrap(editing.outfitColor + d, CharacterProfile.OutfitColors.Length); Preview(); });
+        creator.AddOption("Top", () => (editing.topColor + 1) + " / " + CharacterProfile.TopColors.Length, d => { editing.topColor = Wrap(editing.topColor + d, CharacterProfile.TopColors.Length); Preview(); });
+        creator.AddOption("Pants", () => (editing.pantsColor + 1) + " / " + CharacterProfile.PantsColors.Length, d => { editing.pantsColor = Wrap(editing.pantsColor + d, CharacterProfile.PantsColors.Length); Preview(); });
+        creator.AddOption("Shoes", () => (editing.shoesColor + 1) + " / " + CharacterProfile.ShoesColors.Length, d => { editing.shoesColor = Wrap(editing.shoesColor + d, CharacterProfile.ShoesColors.Length); Preview(); });
         creator.AddOption("Glasses", () => editing.glasses ? "On" : "Off", d => { editing.glasses = !editing.glasses; Preview(); });
         creator.Add("Done", () => { CharacterProfile.Save(editing); SetCustomize(false); });
         creator.onCancel = () => { CharacterProfile.Save(CharacterProfile.Current); SetCustomize(false); };

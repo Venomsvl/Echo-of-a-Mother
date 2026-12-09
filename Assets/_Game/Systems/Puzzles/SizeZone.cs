@@ -18,6 +18,8 @@ public class SizeZone : Objective
     public float doorSeconds = 1.5f;
     public AudioClip sound;
     public Renderer indicator;
+    [Tooltip("For low spaces: crawling at normal size counts as small enough.")]
+    public bool crawlCounts;
 
     float held;
 
@@ -26,7 +28,8 @@ public class SizeZone : Objective
         if (Done || !Player) return;
         var local = transform.InverseTransformPoint(Player.transform.position + Vector3.up * 0.2f);
         bool inside = Mathf.Abs(local.x) < size.x / 2 && local.y > -0.5f && local.y < size.y && Mathf.Abs(local.z) < size.z / 2;
-        bool sizeOk = requiredSize == Need.Any || (PlayerSize && (int)PlayerSize.Size == (int)requiredSize);
+        bool sizeOk = requiredSize == Need.Any || (PlayerSize && (int)PlayerSize.Size == (int)requiredSize)
+                      || (requiredSize == Need.Small && crawlCounts && Player.Crawling); // low spaces: crawl in instead
         held = inside && sizeOk ? held + Time.deltaTime : 0f;
         if (indicator) indicator.material.SetColor("_EmissionColor", Color.Lerp(new Color(1f, 0.5f, 0.1f), new Color(0.2f, 1f, 0.5f), holdSeconds > 0 ? held / holdSeconds : (held > 0 ? 1 : 0)) * 2f);
         if (held > 0 && held >= holdSeconds)
