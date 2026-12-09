@@ -8,28 +8,29 @@ using UnityEngine;
 [Serializable]
 public class CharacterProfile
 {
-    const string SaveKey = "Clara.Appearance";
+    const string SaveKey = "Clara.Appearance.v2"; // v2: the Ch22 Clara, option 1 = her original look
 
-    public int skinTone = 2;
+    public int skinTone = 0;
     public int hairStyle = 0;
-    public int hairColor = 1;
+    public int hairColor = 0;
     public int outfitColor = 0;
-    public bool glasses = true;
+    public bool glasses = false;
     public bool labCoat = true;
     public int topColor = 0;
     public int pantsColor = 0;
     public int shoesColor = 0;
 
     // Palettes the character creator cycles through.
+    // Tints multiply her own textures, so white (option 1) is her original look and every face detail stays.
     public static readonly Color[] SkinTones =
     {
-        new Color(0.98f, 0.85f, 0.74f), new Color(0.93f, 0.76f, 0.62f), new Color(0.82f, 0.62f, 0.47f),
-        new Color(0.66f, 0.46f, 0.32f), new Color(0.48f, 0.32f, 0.22f), new Color(0.33f, 0.22f, 0.15f),
+        Color.white, new Color(1f, 0.93f, 0.86f), new Color(0.9f, 0.78f, 0.66f),
+        new Color(0.76f, 0.6f, 0.47f), new Color(0.6f, 0.45f, 0.34f), new Color(0.46f, 0.33f, 0.25f),
     };
     public static readonly Color[] HairColors =
     {
-        new Color(0.08f, 0.06f, 0.05f), new Color(0.3f, 0.18f, 0.1f), new Color(0.55f, 0.33f, 0.16f),
-        new Color(0.85f, 0.68f, 0.38f), new Color(0.6f, 0.2f, 0.12f), new Color(0.75f, 0.75f, 0.78f),
+        Color.white, new Color(0.35f, 0.25f, 0.18f), new Color(0.12f, 0.1f, 0.09f),
+        new Color(1.5f, 1.2f, 0.75f), new Color(1.1f, 0.5f, 0.3f), new Color(1.3f, 1.3f, 1.35f),
     };
     public static readonly Color[] OutfitColors =
     {
@@ -39,13 +40,13 @@ public class CharacterProfile
 
     public static readonly Color[] TopColors =
     {
-        new Color(0.93f, 0.91f, 0.87f), new Color(0.15f, 0.15f, 0.17f), new Color(0.95f, 0.78f, 0.35f),
-        new Color(0.85f, 0.55f, 0.65f), new Color(0.45f, 0.7f, 0.85f), new Color(0.55f, 0.75f, 0.5f),
+        Color.white, new Color(0.3f, 0.3f, 0.33f), new Color(0.95f, 0.8f, 0.45f),
+        new Color(0.9f, 0.6f, 0.7f), new Color(0.5f, 0.72f, 0.9f), new Color(0.6f, 0.8f, 0.55f),
     };
     public static readonly Color[] PantsColors =
     {
-        new Color(0.32f, 0.36f, 0.3f), new Color(0.2f, 0.24f, 0.36f), new Color(0.12f, 0.12f, 0.14f),
-        new Color(0.72f, 0.64f, 0.5f), new Color(0.45f, 0.3f, 0.22f), new Color(0.6f, 0.62f, 0.66f),
+        Color.white, new Color(0.45f, 0.45f, 0.5f), new Color(1.6f, 1.35f, 1.0f),
+        new Color(0.7f, 1.0f, 0.75f), new Color(1.3f, 0.8f, 0.8f), new Color(0.35f, 0.35f, 0.38f),
     };
     public static readonly Color[] ShoesColors =
     {

@@ -46,7 +46,7 @@ public class GameHUD : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
 
         // Energy cells, bottom left.
-        var panel = Rect("Energy", transform, new Vector2(0, 0), new Vector2(60, 60), new Vector2(560, 90));
+        var panel = Rect("Energy", transform, new Vector2(0, 0), new Vector2(230, 100), new Vector2(560, 90));
         var bg = panel.gameObject.AddComponent<Image>();
         bg.color = new Color(0.05f, 0.04f, 0.1f, 0.55f);
         cells = new Image[5];
@@ -56,7 +56,7 @@ public class GameHUD : MonoBehaviour
             cells[i] = c.gameObject.AddComponent<Image>();
         }
         // Health hearts, just above the energy panel.
-        var hp = Rect("Health", transform, new Vector2(0, 0), new Vector2(60, 160), new Vector2(300, 40));
+        var hp = Rect("Health", transform, new Vector2(0, 0), new Vector2(236, 205), new Vector2(300, 40));
         hearts = new Image[5];
         for (int i = 0; i < hearts.Length; i++)
         {
@@ -76,7 +76,7 @@ public class GameHUD : MonoBehaviour
         promptLabel.color = new Color(1f, 1f, 1f, 0.7f);
 
         // Hint line, bottom centre.
-        var hint = Rect("Hint", transform, new Vector2(0.5f, 0), new Vector2(-450, 160), new Vector2(900, 60));
+        var hint = Rect("Hint", transform, new Vector2(0.5f, 0), new Vector2(-450, 265), new Vector2(900, 60));
         hintGroup = hint.gameObject.AddComponent<CanvasGroup>();
         hintLabel = Text("HintText", hint, new Vector2(0, 0), Vector2.zero, new Vector2(900, 60), 30, TextAlignmentOptions.Center);
         hintLabel.rectTransform.anchorMax = Vector2.one;

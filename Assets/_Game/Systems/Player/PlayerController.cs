@@ -71,9 +71,12 @@ public class PlayerController : MonoBehaviour
         if (cameraTransform == null && Camera.main != null) cameraTransform = Camera.main.transform;
         if (!GetComponent<PlayerHealth>()) gameObject.AddComponent<PlayerHealth>();
         standHeight = controller.height;
+        baseStepOffset = controller.stepOffset;
         standCenter = controller.center;
         mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
     }
+
+    float baseStepOffset;
 
     void SetCrawl(bool on, bool auto = false)
     {
@@ -174,6 +177,10 @@ public class PlayerController : MonoBehaviour
         float fallSpeed = -verticalVelocity;
         verticalVelocity += tune.gravity * Time.deltaTime;
 
+        // The step-up height doesn't scale with the transform, so a shrunken Clara would "step up" by
+        // her full-size amount and bump into low ceilings (like a vent opening). Keep it in proportion.
+        float sc = transform.lossyScale.y;
+        controller.stepOffset = Mathf.Min(baseStepOffset * sc, controller.height * sc * 0.3f);
         controller.Move((horizontalVelocity + externalVelocity + Vector3.up * verticalVelocity) * Time.deltaTime);
         externalVelocity = Vector3.zero;
 

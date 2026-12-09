@@ -84,19 +84,16 @@ public static class GameBuilder
         var steps = Enumerable.Range(0, 5).Select(i => Clip("footstep_carpet_00" + i)).Where(c => c).ToArray();
         var land = Clip("impactSoft_medium_000");
 
-        // The new Clara: Woman_01 rigged onto the Ch22 skeleton by CharacterRigger.
-        if (!AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.ClaraPrefab)) CharacterRigger.RigAll();
-        var claraModel = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.ClaraPrefab) ?? AssetDatabase.LoadAssetAtPath<GameObject>(ClaraFbx);
+        // Clara is the Ch22 model exactly as supplied (her own textures, clothes and face).
+        var claraModel = AssetDatabase.LoadAssetAtPath<GameObject>(ClaraFbx);
         var clara = MakeHumanoid(claraModel, "ClaraHuman", 1.72f, controller, steps, land);
         clara.AddComponent<ClaraLook>();
-        clara.AddComponent<ArmSpace>();  // keeps hanging arms clear of her padded jacket
         clara.AddComponent<CrawlPose>(); // only does anything under a PlayerController
         var claraPrefab = PrefabUtility.SaveAsPrefabAsset(clara, $"{CharDir}/ClaraHuman.prefab");
         UnityEngine.Object.DestroyImmediate(clara);
 
         var shadow = MakeHumanoid(claraModel, "ShadowHuman", 1.72f, controller, steps, land);
         shadow.AddComponent<ClaraLook>().shadowVersion = true;
-        shadow.AddComponent<ArmSpace>();
         var anim = shadow.GetComponent<Animator>();
         var head = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
         var eyeMat = Mat("Shadow_Eyes", Color.black, 0.5f, 0f, new Color(0.7f, 0.4f, 1f) * 6f);
@@ -412,7 +409,8 @@ public static class GameBuilder
         var a = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharDir}/TinyA.prefab");
         var b = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharDir}/TinyB.prefab");
         if (!a && !b) return;
-        var pts = r.open.Where(p => (p - around).magnitude < 9f && (p - r.spawn).magnitude > 3f).OrderBy(_ => UnityEngine.Random.value).Take(count).ToList();
+        var vents = r.root.GetComponentsInChildren<Transform>(true).Where(x => x.name == "Vent").Select(x => x.position).ToList();
+        var pts = r.open.Where(p => (p - around).magnitude < 9f && (p - r.spawn).magnitude > 3f && vents.All(v => (p - v).magnitude > 3.2f)).OrderBy(_ => UnityEngine.Random.value).Take(count).ToList();
         var chatter = Clip("Tiny_Chatter");
         int i = 0;
         foreach (var p in pts)
@@ -479,17 +477,26 @@ public static class GameBuilder
         Vector3 L(float x, float y, float z) => root.TransformPoint(new Vector3(x, y, z));
         var rot = root.eulerAngles;
         float h = crawlable ? 1.2f : 1.8f;          // outer height
-        float gap = crawlable ? 0.95f : 0.45f;      // opening height
+        float gap = crawlable ? 0.95f : 0.7f;       // opening height (Small Clara stands ~0.52 m, Normal can't fit)
         Prim(PrimitiveType.Cube, "Roof", root, L(0, h - 0.05f, 0), new Vector3(2.4f, 0.1f, 2.4f), shell, true, rot);
         Prim(PrimitiveType.Cube, "Back", root, L(0, h * 0.5f, -1.15f), new Vector3(2.4f, h, 0.1f), shell, true, rot);
         Prim(PrimitiveType.Cube, "SideL", root, L(-1.15f, h * 0.5f, 0), new Vector3(0.1f, h, 2.4f), shell, true, rot);
         Prim(PrimitiveType.Cube, "SideR", root, L(1.15f, h * 0.5f, 0), new Vector3(0.1f, h, 2.4f), shell, true, rot);
         Prim(PrimitiveType.Cube, "FrontTop", root, L(0, (gap + h) * 0.5f, 1.15f), new Vector3(2.4f, h - gap, 0.1f), shell, true, rot);
+        // Its own smooth floor, from a little outside the opening to the back wall, so no seam in the
+        // room's floor can catch a small (or crawling) Clara at the entrance.
+        var floorTop = root.position.y;
+        foreach (var fh in Physics.RaycastAll(L(0, 0.5f, 0.4f), Vector3.down, 1.2f)) if (!fh.transform.IsChildOf(root)) floorTop = Mathf.Max(floorTop, fh.point.y);
+        Prim(PrimitiveType.Cube, "VentFloor", root, new Vector3(L(0, 0, 0.3f).x, floorTop + 0.01f, L(0, 0, 0.3f).z), new Vector3(2.3f, 0.04f, 3.0f), shell, true, rot);
         var grille = Mat("Vent_Grille", new Color(0.2f, 0.22f, 0.25f), 0.7f, 0.8f, new Color(1f, 0.5f, 0.1f) * 0.6f);
         Prim(PrimitiveType.Cube, "Lip", root, L(0, gap + 0.02f, 1.2f), new Vector3(2.4f, 0.04f, 0.04f), grille, false, rot);
         var sw = Prim(PrimitiveType.Cube, "Switch", root, L(0, 0.15f, -0.9f), new Vector3(0.3f, 0.3f, 0.1f), Mat("Switch_Glow", Color.black, 0.5f, 0f, new Color(1f, 0.5f, 0.1f) * 3f), false, rot);
         PointLight(root, L(0, 0.3f, -0.6f), new Color(1f, 0.55f, 0.2f), 2f, 2.5f);
-        var zone = AddZone(r, L(0, 0, -0.5f), "VentSwitch", SizeZone.Need.Small, new Vector3(2f, 1f, 1.2f));
+        // The whole inside of the vent, right up to the opening, counts: reaching the mouth is enough.
+        var zone = AddZone(r, L(0, 0, 0.05f), "VentSwitch", SizeZone.Need.Small, new Vector3(2.2f, 1f, 2.5f));
+        // Keep the little Tinies from loitering in (and blocking) the opening.
+        foreach (var tn in r.root.GetComponentsInChildren<Tiny>(true))
+            if ((tn.transform.position - pos).magnitude < 3.2f) UnityEngine.Object.DestroyImmediate(tn.gameObject);
         zone.transform.rotation = root.rotation;
         zone.indicator = sw.GetComponent<Renderer>();
         zone.crawlCounts = crawlable;

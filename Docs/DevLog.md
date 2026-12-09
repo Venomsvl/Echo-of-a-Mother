@@ -330,3 +330,25 @@ For each room it:
   - Clara stands on a node pad (y 0.01) and smashing a node by landing works.
   - All 3 nodes and the exit are on the lab floor.
   - Clara's arms hang clear of her jacket.
+
+### Step 23: Clara as supplied (Ch22), simpler customization, vents you can enter, HUD margin
+- **Clara is the Ch22 model exactly as supplied** (`Ch22_nonPBR.fbx`, the same file as `Characters/Clara/Clara_Ch22.fbx`).
+  - Her textures were embedded in the FBX and had never been extracted, so before this she rendered with flat colours and a blank face.
+  - They're now in `Characters/Clara/Textures`: diffuse, normal, gloss and specular maps for her body and her hair.
+  - Her materials (`Characters/Clara/Materials`) use them, and the hair uses alpha-clip.
+  - The Woman_01 swap, the arm refit and the added glasses are no longer used.
+- **Customization:** Skin tone, Hair colour, Shirt, Pants.
+  - Each choice is a gentle tint on her own textures (per renderer: Ch22_Body, Ch22_Hair/Eyelashes, Ch22_Shirt, Ch22_Pants). Her face, eyes and clothing detail are never replaced.
+  - Option 1 of every choice is her original look.
+  - The save key moved to `Clara.Appearance.v2`, so old saved colours don't carry over.
+- **Vents.**
+  - Root cause: CharacterController step height doesn't scale with the transform, so a shrunken Clara stepped up by her full-size 0.35 m and bumped the top of the opening. `PlayerController` now scales step offset with her size.
+  - Room 3's mouse-hole is 0.7 m tall: Small Clara (~0.52 m) fits standing; Normal doesn't.
+  - Every vent has its own smooth floor.
+  - The switch zone now covers the whole inside up to the opening.
+  - Tinies no longer spawn in or around vents.
+- **HUD** sits 230 px in from the left edge (matching the title page). The hint line moved up so it doesn't overlap.
+- **Tested in play mode:**
+  - Small Clara walks into the Room 3 vent, completes it, and the thief chase starts.
+  - Crawling into it works too.
+  - Clara shows her real face and clothes in the creator and in Home.

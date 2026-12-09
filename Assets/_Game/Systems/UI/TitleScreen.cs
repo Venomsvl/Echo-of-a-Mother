@@ -67,11 +67,8 @@ public class TitleScreen : MonoBehaviour
         creator.moveSound = moveSound; creator.submitSound = submitSound;
         creator.AddOption("Skin tone", () => (editing.skinTone + 1) + " / " + CharacterProfile.SkinTones.Length, d => { editing.skinTone = Wrap(editing.skinTone + d, CharacterProfile.SkinTones.Length); Preview(); });
         creator.AddOption("Hair colour", () => (editing.hairColor + 1) + " / " + CharacterProfile.HairColors.Length, d => { editing.hairColor = Wrap(editing.hairColor + d, CharacterProfile.HairColors.Length); Preview(); });
-        creator.AddOption("Jacket", () => (editing.outfitColor + 1) + " / " + CharacterProfile.OutfitColors.Length, d => { editing.outfitColor = Wrap(editing.outfitColor + d, CharacterProfile.OutfitColors.Length); Preview(); });
-        creator.AddOption("Top", () => (editing.topColor + 1) + " / " + CharacterProfile.TopColors.Length, d => { editing.topColor = Wrap(editing.topColor + d, CharacterProfile.TopColors.Length); Preview(); });
+        creator.AddOption("Shirt", () => (editing.topColor + 1) + " / " + CharacterProfile.TopColors.Length, d => { editing.topColor = Wrap(editing.topColor + d, CharacterProfile.TopColors.Length); Preview(); });
         creator.AddOption("Pants", () => (editing.pantsColor + 1) + " / " + CharacterProfile.PantsColors.Length, d => { editing.pantsColor = Wrap(editing.pantsColor + d, CharacterProfile.PantsColors.Length); Preview(); });
-        creator.AddOption("Shoes", () => (editing.shoesColor + 1) + " / " + CharacterProfile.ShoesColors.Length, d => { editing.shoesColor = Wrap(editing.shoesColor + d, CharacterProfile.ShoesColors.Length); Preview(); });
-        creator.AddOption("Glasses", () => editing.glasses ? "On" : "Off", d => { editing.glasses = !editing.glasses; Preview(); });
         creator.Add("Done", () => { CharacterProfile.Save(editing); SetCustomize(false); });
         creator.onCancel = () => { CharacterProfile.Save(CharacterProfile.Current); SetCustomize(false); };
         creator.Build();
