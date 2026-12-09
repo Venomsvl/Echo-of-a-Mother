@@ -124,8 +124,9 @@ public static class GameBuilder
             ("DefaultMalePolyart", "TinyB", new Color(1f, 0.85f, 0.55f)),
             ("DefaultMalePolyart", "AdamKid", Color.white) })
         {
-            // Adam is the new rigged boy; the Tinies stay polyart.
-            var p = name == "AdamKid" ? AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.AdamPrefab) ?? AssetDatabase.LoadAssetAtPath<GameObject>(br + src + ".prefab")
+            // Adam is the RigModels little boy (rigged by CharacterRigger, used as supplied); the Tinies stay polyart.
+            if (name == "AdamKid" && !AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.BoyPrefab)) CharacterRigger.RigLittleBoy();
+            var p = name == "AdamKid" ? AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.BoyPrefab) ?? AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.AdamPrefab) ?? AssetDatabase.LoadAssetAtPath<GameObject>(br + src + ".prefab")
                                       : AssetDatabase.LoadAssetAtPath<GameObject>(br + src + ".prefab");
             if (!p) continue;
             var g = (GameObject)PrefabUtility.InstantiatePrefab(p);
@@ -655,7 +656,7 @@ public static class GameBuilder
         var arena = labPts.Count > 0 ? labPts.OrderBy(p => (p - aim).sqrMagnitude).First() : Ahead(r, 14f);
         var floorPts = labPts.Where(p => (p - arena).magnitude < 9f).ToList();
         if (floorPts.Count < 3) floorPts = labPts;
-        var nodes = Spread(floorPts, 3, ventPos, 4f)
+        var nodes = Spread(floorPts, 4, ventPos, 3.5f)
             .Select((p, i) => AddNode(r, p, "FloorNode" + (i + 1), new Color(1f, 0.25f, 0.35f))).ToArray();
 
         // Warden-7: the High-Poly Drone if it downloaded, else a built drone.
@@ -676,7 +677,7 @@ public static class GameBuilder
         PointLight(boss, boss.position + Vector3.down * 0.8f, new Color(1f, 0.3f, 0.35f), 4f, 10f).transform.SetParent(boss, true);
         var bc = boss.gameObject.AddComponent<Boss>();
         bc.kind = Boss.Kind.Drone; bc.displayName = "WARDEN-7"; bc.body = boss; bc.arenaCenter = arena; bc.arenaRadius = 9f; bc.hoverHeight = 5f;
-        bc.weakPoints = nodes; bc.attackInterval = 3.2f; bc.moveSpeed = 4f;
+        bc.weakPoints = nodes; bc.attackInterval = 2.6f; bc.moveSpeed = 4.5f;
         bc.attackSound = Clip("laserLarge_000") ?? Clip("laserSmall_000");
         bc.hurtSound = Clip("explosionCrunch_000"); bc.defeatSound = Clip("lowFrequency_explosion_000");
         bc.defeatEffect = AssetDatabase.LoadAssetAtPath<GameObject>(Find("Explosion", "Assets/Hovl Studio", "Prefab") ?? "");
@@ -695,13 +696,13 @@ public static class GameBuilder
             B("WARDEN-7", "UNREGISTERED LIFEFORM. SIZE: IRREGULAR. INITIATING CORRECTION.", 3.6f, onBoss),
             B("Clara", "The switch woke it up! Its power runs through those glowing floor nodes... overload them and it falls.", 4.2f, onClara));
         r.director.objectives = new Objective[] { vent, bc };
-        r.director.objectiveHints = new[] { "The lab's main power switch is inside that low vent. Crawl in with {Crawl} (or shrink with {Shrink}) and flip it.", "Overload Warden-7's 3 glowing power nodes: jump onto one, or press {Interact} next to it. When its eye glows, move! Crawl ({Crawl}) or shrink to duck its shots." };
+        r.director.objectiveHints = new[] { "The lab's main power switch is inside that low vent. Crawl in with {Crawl} (or shrink with {Shrink}) and flip it.", "Overload Warden-7's 4 glowing power nodes: jump onto one, or press {Interact} next to it. When its eye glows, move! Crawl ({Crawl}) or shrink to duck its shots." };
         r.director.objectiveIntros = new[] { Story("VentIntro", r.root, B("Clara", "A maintenance vent. Too low to walk into... I'll have to crawl.", 3.2f, onVent)), bossIntro };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
             B("", "Warden-7 crashes. From its wreck, Clara builds the Grapple Glove.", 4f, onBoss),
-            B("", "For a second, something tiny in a blue jacket darts past... and is gone.", 3.8f, wide),
-            B("Clara", "...Adam has a jacket just like that.", 3.2f, onClara));
+            B("", "For a second, something tiny in little overalls darts past... and is gone.", 3.8f, wide),
+            B("Clara", "...Adam has overalls just like those.", 3.2f, onClara));
         var exitAim = arena + r.Fwd * 8f;
         AddPortal(r, labPts.Count > 0 ? labPts.Where(q => (q - arena).magnitude > 5f).DefaultIfEmpty(labPts[0]).OrderBy(q => (q - exitAim).sqrMagnitude).First() : Near(r, exitAim));
         Connect(r, "The Shadow just went through the portal. Follow it!");
@@ -723,7 +724,7 @@ public static class GameBuilder
         var platePos = Ahead(r, 7f, -2f);
         var stone = Mat("Jungle_Stone", new Color(0.45f, 0.43f, 0.4f), 0.2f);
         Prim(PrimitiveType.Cylinder, "PressurePlate", r.root, platePos + Vector3.up * 0.06f, new Vector3(3f, 0.12f, 3f), Mat("Plate_Glow", new Color(0.4f, 0.38f, 0.33f), 0.2f, 0f, new Color(1f, 0.6f, 0.2f) * 0.6f));
-        var plate = AddZone(r, platePos, "BigPlate", SizeZone.Need.Big, new Vector3(3.2f, 6f, 3.2f), 0.6f);
+        var plate = AddZone(r, platePos, "BigPlate", SizeZone.Need.Big, new Vector3(3.2f, 6f, 3.2f), 2f);
         var barrierPos = Ahead(r, 11f);
         var barrier = Group("LogBarrier", r.root);
         barrier.position = barrierPos;
@@ -747,10 +748,10 @@ public static class GameBuilder
         Prim(PrimitiveType.Capsule, "Tail", rip, arena + new Vector3(0, 1.5f, -1.8f), new Vector3(0.45f, 1.4f, 0.45f), hide, false, new Vector3(-75, 0, 0));
         foreach (var x in new[] { -0.35f, 0.35f }) Prim(PrimitiveType.Capsule, "Leg", rip, arena + new Vector3(x, 0.6f, -0.1f), new Vector3(0.35f, 0.65f, 0.35f), hide, false);
         rip.rotation = Quaternion.Euler(0, r.yaw + 180f, 0);
-        var trees = Spread(r.open.Where(p => (p - arena).magnitude < 11f).ToList(), 3, arena, 4f)
+        var trees = Spread(r.open.Where(p => (p - arena).magnitude < 11f).ToList(), 4, arena, 3.5f)
             .Select((p, i) => AddNode(r, p, "DeadTree" + (i + 1), new Color(1f, 0.6f, 0.15f))).ToArray();
         var bc = rip.gameObject.AddComponent<Boss>();
-        bc.kind = Boss.Kind.Stalker; bc.displayName = "RIPJAW"; bc.body = rip; bc.arenaCenter = arena; bc.arenaRadius = 9f; bc.moveSpeed = 3.2f; bc.attackInterval = 4f;
+        bc.kind = Boss.Kind.Stalker; bc.displayName = "RIPJAW"; bc.body = rip; bc.arenaCenter = arena; bc.arenaRadius = 9f; bc.moveSpeed = 3.6f; bc.attackInterval = 3.3f;
         bc.weakPoints = trees;
         bc.attackSound = Clip("Size_Blocked_Bonk"); bc.hurtSound = Clip("impactPlank_medium_000"); bc.defeatSound = Clip("impactSoft_heavy_004");
 
@@ -764,7 +765,7 @@ public static class GameBuilder
             B("", "The portal spits her out into heat, green and noise.", 3.6f, wide),
             B("Clara", "A jungle. And those little people again... they keep running from me.", 4f, onClara));
         r.director.objectives = new Objective[] { plate, bc };
-        r.director.objectiveHints = new[] { "That stone plate looks heavy. Grow with {Grow} and stand on it.", "Ripjaw can't be hurt directly. Grow and slam the 3 dead trees around it!" };
+        r.director.objectiveHints = new[] { "That stone plate looks heavy. Grow with {Grow} and stand on it.", "Ripjaw can't be hurt directly. Grow and slam the 4 dead trees around it! It gets angrier with every one." };
         r.director.objectiveIntros = new[] {
             Story("PlateIntro", r.root, B("Clara", "Logs block the way, and there's a pressure plate. I'll need my full weight.", 3.6f, onPlate)),
             Story("RipIntro", r.root, B("", "Something big steps out of the trees.", 2.6f, onRip), B("Clara", "Stay calm, Clara. It hunts by movement. Those dead trees could bring it down...", 4f, onClara)) };
@@ -801,14 +802,16 @@ public static class GameBuilder
         var holePos = Ahead(r, 6f, 2.5f);
         var wood = Mat("Clock_Wood", new Color(0.42f, 0.27f, 0.16f), 0.45f);
         var vent = AddVent(r, holePos, wood);
-        var spots = Spread(r.open, 4, r.spawn, 6f);
         var thiefStart = Ahead(r, 9f, -2f);
+        // Hiding spots on the same ground as the thief, so he never runs somewhere Clara can't follow.
+        var groundPts = r.open.Where(p => Mathf.Abs(p.y - thiefStart.y) < 0.3f && (p - thiefStart).magnitude < 16f && (p - holePos).magnitude > 3f && Headroom(p, 1.2f)).ToList();
+        var spots = Spread(groundPts.Count >= 5 ? groundPts : r.open, 5, r.spawn, 5f);
         var adam = AddCharacter(r, "AdamKid", thiefStart, r.yaw + 180f, 0.22f);
         var chase = Group("ThiefChase", r.root).gameObject.AddComponent<ThiefChase>();
         chase.thief = adam ? adam.transform : null;
         chase.hidingSpots = spots.Select((p, i) => { var t = Group("Hide" + i, r.root); t.position = p; return t; }).ToArray();
         chase.tagSound = Clip("Tiny_Pop"); chase.laughSound = Clip("Tiny_Chatter");
-        chase.runSpeed = 2.8f;
+        chase.runSpeed = 3.1f; chase.tagsNeeded = 4;
 
         AddEnergyCores(r, 3);
         AddTinies(r, 4, Ahead(r, 5f));
@@ -821,10 +824,10 @@ public static class GameBuilder
             B("", "Bells that never ring. Gears that never turn. A courtyard frozen at midnight.", 4.2f, wide),
             B("Clara", "Two sets of footprints. A child's... and a pair that match my boots exactly.", 4.2f, onClara));
         r.director.objectives = new Objective[] { vent, chase };
-        r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Catch the little thief! Stay Normal or Small, he hides from Big you." };
+        r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Tag the little thief 4 times! Stay Normal or Small, he hides from Big you, and he gets faster each time." };
         r.director.objectiveIntros = new[] {
             Story("HoleIntro", r.root, B("Clara", "The release lever is through that hatch.", 3f, onHole)),
-            Story("ThiefIntro", r.root, B("", "The tiny thief in the blue jacket is clutching a stolen energy core.", 3.2f, onThief), B("Clara", "You! You've been stealing from me since the lab! Give it BACK!", 3.6f, onClara), B("", "It stops to look back at her, as if waiting.", 3f, onThief)) };
+            Story("ThiefIntro", r.root, B("", "The tiny thief in little overalls is clutching a stolen energy core.", 3.2f, onThief), B("Clara", "You! You've been stealing from me since the lab! Give it BACK!", 3.6f, onClara), B("", "It stops to look back at her, as if waiting.", 3f, onThief)) };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
             B("", "The Thief goes still. Something small and familiar drops from its hands.", 3.8f, onThief),
@@ -873,11 +876,11 @@ public static class GameBuilder
         gateZone.door = gate; gateZone.doorOffset = Vector3.down * 3.2f;
 
         var heart = Ahead(r, 15f);
-        var towers = Spread(r.open.Where(p => (p - heart).magnitude < 11f).ToList(), 3, heart, 4f)
+        var towers = Spread(r.open.Where(p => (p - heart).magnitude < 11f).ToList(), 4, heart, 3.5f)
             .Select((p, i) => AddNode(r, p, "Tower" + (i + 1), new Color(0.6f, 0.35f, 1f))).ToArray();
         var shadow = AddCharacter(r, "ShadowHuman", heart + r.Fwd * 6f, r.yaw + 180f, 4.5f);
         var bc = (shadow ? shadow : Group("Shadow", r.root).gameObject).AddComponent<Boss>();
-        bc.kind = Boss.Kind.Giant; bc.displayName = "THE SHADOW"; bc.body = bc.transform; bc.arenaCenter = heart; bc.arenaRadius = 11f; bc.attackInterval = 4.5f;
+        bc.kind = Boss.Kind.Giant; bc.displayName = "THE SHADOW"; bc.body = bc.transform; bc.arenaCenter = heart; bc.arenaRadius = 11f; bc.attackInterval = 3.6f;
         bc.weakPoints = towers;
         bc.attackSound = Clip("impactSoft_heavy_002"); bc.hurtSound = Clip("Lullaby_Hum3"); bc.defeatSound = Clip("Portal_Whoosh");
         var nook = AddZone(r, Near(r, heart), "ReadingNook", SizeZone.Need.Small, new Vector3(2.5f, 2f, 2.5f));
@@ -898,7 +901,7 @@ public static class GameBuilder
             B("Clara", "Our fort. We built this for his sixth birthday.", 3.4f, onClara),
             B("", "Adam's drawings hang everywhere: \"me and mom\", \"our fort\", \"mom's lab\". The last shows a tall dark figure with Mom's hair.", 5f, onClara));
         r.director.objectives = new Objective[] { gateZone, bc, nook };
-        r.director.objectiveHints = new[] { "Go to the cardboard gate.", "Grow with {Grow} and land on the 3 cushion-tower lights! Jump the Shadow's shockwaves.", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
+        r.director.objectiveHints = new[] { "Go to the cardboard gate.", "Grow with {Grow} and land on the 4 cushion-tower lights! Jump the Shadow's shockwaves.", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
         r.director.objectiveIntros = new[] {
             null,
             Story("Password", r.root, B("", "\"Adam's castle. Password: robot.\"", 3f, onGate), B("Clara", "R... O... B... O... T.", 2.6f, onGate), B("", "The Shadow rises over the fort.", 3f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)),

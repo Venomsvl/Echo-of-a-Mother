@@ -232,6 +232,152 @@ public static class CharacterRigger
         return $"Adam: {src.vertexCount} verts, parts " + string.Join(" ", Enumerable.Range(0, 6).Select(k => PartNames[k] + ":" + parts.Count(x => x == k)));
     }
 
+    // ------------------------------------------------------------------ Adam (the RigModels little boy)
+    public const string BoyPrefab = OutDir + "/LittleBoy_Rigged.prefab";
+    const string BoyObj = "Assets/_Game/Characters/Source/LittleBoy/LittleBoy.obj";
+
+    /// <summary>
+    /// The little boy arrives as a static OBJ (no skeleton) with his own textures. He's used exactly
+    /// as supplied: every vertex, UV and material part is kept. He's lined up with the Mixamo boy
+    /// (same proportions, T-pose) and given that rig's skin weights, so he can play the humanoid
+    /// animations.
+    /// </summary>
+    [MenuItem("Tools/Shrink & Grow/Rig Little Boy (Adam)")]
+    public static string RigLittleBoy()
+    {
+        EnsureFolder(OutDir);
+        SetHumanoid(AdamRigged);
+        foreach (var a in new[] { "LittleBoy_Body.asset", "LittleBoy_Rigged.prefab" }) AssetDatabase.DeleteAsset(OutDir + "/" + a);
+        var tmpl = Instantiate(AdamRigged);
+        tmpl.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+
+        // Template samples (bind pose) with weights on one bone list.
+        var bones = new List<Transform>(); var boneIdx = new Dictionary<Transform, int>();
+        var srcPos = new List<Vector3>(); var srcW = new List<BoneWeight>();
+        foreach (var smr in tmpl.GetComponentsInChildren<SkinnedMeshRenderer>())
+        {
+            var baked = new Mesh(); smr.BakeMesh(baked, true);
+            var m = smr.transform.localToWorldMatrix;
+            var v = baked.vertices; var w = smr.sharedMesh.boneWeights;
+            if (w.Length != v.Length) continue;
+            int Map(int i) { var b = smr.bones[i]; if (!boneIdx.TryGetValue(b, out int g)) { g = bones.Count; bones.Add(b); boneIdx[b] = g; } return g; }
+            for (int i = 0; i < v.Length; i++)
+            {
+                srcPos.Add(m.MultiplyPoint3x4(v[i]));
+                var bw = w[i];
+                srcW.Add(new BoneWeight { boneIndex0 = Map(bw.boneIndex0), weight0 = bw.weight0, boneIndex1 = Map(bw.boneIndex1), weight1 = bw.weight1, boneIndex2 = Map(bw.boneIndex2), weight2 = bw.weight2, boneIndex3 = Map(bw.boneIndex3), weight3 = bw.weight3 });
+            }
+            Object.DestroyImmediate(baked);
+        }
+        var tb = BoundsOf(srcPos); float H = tb.size.y;
+
+        // The boy: all parts, kept as separate submeshes with their own UVs and materials.
+        var boy = Instantiate(BoyObj);
+        var verts = new List<Vector3>(); var uvs = new List<Vector2>(); var subs = new List<List<int>>(); var srcMats = new List<Material>();
+        foreach (var mf in boy.GetComponentsInChildren<MeshFilter>())
+        {
+            var mesh = mf.sharedMesh; var mr = mf.GetComponent<MeshRenderer>();
+            int baseV = verts.Count; var m = mf.transform.localToWorldMatrix;
+            verts.AddRange(mesh.vertices.Select(p => m.MultiplyPoint3x4(p)));
+            var uv = mesh.uv; uvs.AddRange(uv.Length == mesh.vertexCount ? uv : new Vector2[mesh.vertexCount]);
+            for (int s = 0; s < mesh.subMeshCount; s++)
+            {
+                subs.Add(mesh.GetTriangles(s).Select(i => i + baseV).ToList());
+                srcMats.Add(mr && s < mr.sharedMaterials.Length ? mr.sharedMaterials[s] : null);
+            }
+        }
+        Object.DestroyImmediate(boy);
+
+        var sb = BoundsOf(verts);
+        var grid = new Grid(srcPos, H / 40f);
+        float scl = H / sb.size.y;
+        Vector3 Align(Vector3 p, float yaw)
+        {
+            var q = Quaternion.Euler(0, yaw, 0) * new Vector3(p.x - sb.center.x, p.y - sb.min.y, p.z - sb.center.z) * scl;
+            return new Vector3(q.x + tb.center.x, q.y + tb.min.y, q.z + tb.center.z);
+        }
+        float bestYaw = 0, bestErr = float.MaxValue;
+        foreach (float yaw in new[] { 0f, 90f, 180f, 270f })
+        {
+            double err = 0; int n = 0;
+            for (int i = 0; i < verts.Count; i += Mathf.Max(1, verts.Count / 3000)) { var p = Align(verts[i], yaw); err += Vector3.Distance(p, srcPos[grid.Nearest(p)]); n++; }
+            if (err / n < bestErr) { bestErr = (float)(err / n); bestYaw = yaw; }
+        }
+        for (int i = 0; i < verts.Count; i++) verts[i] = Align(verts[i], bestYaw);
+
+        // Weights: 8 nearest template vertices, inverse-distance blended, never across left/right.
+        var boneSide = bones.Select(b => Mathf.Abs(b.position.x - tb.center.x) > H * 0.03f ? Mathf.Sign(b.position.x - tb.center.x) : 0f).ToArray();
+        var weights = new BoneWeight[verts.Count];
+        var acc = new Dictionary<int, float>();
+        for (int i = 0; i < verts.Count; i++)
+        {
+            var p = verts[i];
+            float side = Mathf.Abs(p.x - tb.center.x) > H * 0.02f ? Mathf.Sign(p.x - tb.center.x) : 0f;
+            acc.Clear();
+            foreach (var (j, d) in grid.KNearest(p, 8))
+            {
+                float f = 1f / (d * d + 1e-6f); var w = srcW[j];
+                void Add(int b, float bw) { if (bw <= 0f) return; if (side != 0f && boneSide[b] != 0f && boneSide[b] != side) return; acc[b] = (acc.TryGetValue(b, out var o) ? o : 0f) + bw * f; }
+                Add(w.boneIndex0, w.weight0); Add(w.boneIndex1, w.weight1); Add(w.boneIndex2, w.weight2); Add(w.boneIndex3, w.weight3);
+            }
+            if (acc.Count == 0) { var w0 = srcW[grid.Nearest(p)]; acc[w0.boneIndex0] = 1f; }
+            var top = acc.OrderByDescending(kv => kv.Value).Take(4).ToArray(); float sum = top.Sum(kv => kv.Value);
+            var r = new BoneWeight();
+            if (top.Length > 0) { r.boneIndex0 = top[0].Key; r.weight0 = top[0].Value / sum; }
+            if (top.Length > 1) { r.boneIndex1 = top[1].Key; r.weight1 = top[1].Value / sum; }
+            if (top.Length > 2) { r.boneIndex2 = top[2].Key; r.weight2 = top[2].Value / sum; }
+            if (top.Length > 3) { r.boneIndex3 = top[3].Key; r.weight3 = top[3].Value / sum; }
+            weights[i] = r;
+        }
+
+        foreach (var smr in tmpl.GetComponentsInChildren<SkinnedMeshRenderer>(true)) Object.DestroyImmediate(smr.gameObject.transform.childCount == 0 ? (Object)smr.gameObject : smr);
+        var body = new GameObject("LittleBoy_Body");
+        body.transform.SetParent(tmpl.transform, false);
+        var outMesh = new Mesh { name = "LittleBoy_Body", indexFormat = IndexFormat.UInt32 };
+        var toLocal = body.transform.worldToLocalMatrix;
+        outMesh.SetVertices(verts.Select(p => toLocal.MultiplyPoint3x4(p)).ToList());
+        outMesh.SetUVs(0, uvs);
+        outMesh.boneWeights = weights;
+        outMesh.bindposes = bones.Select(b => b.worldToLocalMatrix * body.transform.localToWorldMatrix).ToArray();
+        outMesh.subMeshCount = subs.Count;
+        for (int s = 0; s < subs.Count; s++) outMesh.SetTriangles(subs[s], s);
+        outMesh.RecalculateNormals(); outMesh.RecalculateBounds();
+        var nsmr = body.AddComponent<SkinnedMeshRenderer>();
+        nsmr.sharedMesh = SaveMesh(outMesh, OutDir + "/LittleBoy_Body.asset");
+        nsmr.bones = bones.ToArray();
+        nsmr.rootBone = bones.FirstOrDefault(b => b.name.ToLower().Contains("hips")) ?? bones[0];
+        nsmr.updateWhenOffscreen = true;
+
+        // His own textures on URP materials (one per part, exactly as the OBJ's .mtl assigns them).
+        var lit = Shader.Find("Universal Render Pipeline/Lit");
+        var mats = new Material[subs.Count];
+        for (int s = 0; s < subs.Count; s++)
+        {
+            var src = srcMats[s];
+            string nm = src ? src.name : "Part" + s;
+            string path = $"{OutDir}/LittleBoy_{nm}.mat";
+            AssetDatabase.DeleteAsset(path);
+            var m = new Material(lit) { name = "LittleBoy_" + nm };
+            var tex = src ? src.mainTexture : null;
+            if (!tex)
+            {
+                string key = nm.ToLower().Contains("cloth") ? "Cloth" : nm.ToLower().Contains("eye") ? "Eyes" : nm.ToLower().Contains("hair") ? "Hair" : nm.ToLower().Contains("mouth") ? "Mouth" : "Skin";
+                var guid = AssetDatabase.FindAssets(key + " t:Texture2D", new[] { "Assets/_Game/Characters/Source/LittleBoy" }).FirstOrDefault();
+                if (guid != null) tex = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(guid));
+            }
+            m.SetTexture("_BaseMap", tex); m.mainTexture = tex;
+            m.SetColor("_BaseColor", Color.white);
+            m.SetFloat("_Smoothness", nm.ToLower().Contains("eye") ? 0.8f : nm.ToLower().Contains("hair") ? 0.35f : 0.2f);
+            AssetDatabase.CreateAsset(m, path);
+            mats[s] = m;
+        }
+        nsmr.sharedMaterials = mats;
+        tmpl.name = "LittleBoy_Rigged";
+        PrefabUtility.SaveAsPrefabAsset(tmpl, BoyPrefab);
+        Object.DestroyImmediate(tmpl);
+        return $"LittleBoy: {verts.Count} verts, {subs.Count} parts ({string.Join(",", srcMats.Select(x => x ? x.name : "null"))}), yaw {bestYaw}, fit err {bestErr / H:P1} of height";
+    }
+
     // ------------------------------------------------------------------ parts
     /// <summary>Material part per triangle, from the dominant bone of its vertices plus head/neck geometry.</summary>
     static int[] Classify(List<Vector3> v, List<int> t, BoneWeight[] w, List<Transform> bones, float centerX, float H, bool kid)

@@ -352,3 +352,27 @@ For each room it:
   - Small Clara walks into the Room 3 vent, completes it, and the thief chase starts.
   - Crawling into it works too.
   - Clara shows her real face and clothes in the creator and in Home.
+
+### Step 24: The little boy as Adam, a thief who stays on the ground, live cutscene framing, harder bosses
+- **Adam is the RigModels "little boy"** (`Characters/Source/LittleBoy`, licence: free for personal/student use).
+  - He's a static OBJ, so `CharacterRigger.RigLittleBoy` (menu **Tools > Shrink & Grow > Rig Little Boy (Adam)**) keeps every vertex, UV and material part as supplied: cloth, eyes, hair, face, mouth, with his own textures.
+  - He's lined up with the Mixamo boy (best of 4 facings, 2.5% fit error) and given that rig's skin weights, so he plays all the humanoid animations.
+  - The story lines mention his overalls.
+- **Thief chase (Room 3).**
+  - Each step used to snap the thief onto whatever surface was below him, so he "climbed" walls and furniture.
+  - He now only steps where the floor is within 18 cm of his feet and nothing blocks him at knee height. He steers around obstacles, and if he's boxed in he picks another hiding spot.
+  - His 5 hiding spots are on his own ground level.
+- **Cutscene camera.**
+  - Clara's shots used to be fixed spots placed at the room start and aimed at chest height. Once she'd moved, they framed empty floor or her chest.
+  - Any beat where Clara speaks (or a "Shot_Clara" shot) is now framed live: a medium close-up from the front-side at eye level, looking at her face. It tries several angles to find one with no wall in the way.
+- **Harder puzzles.**
+  - Warden-7: 4 nodes, attacks every 2.6 s.
+  - Ripjaw: 4 trees, attacks every 3.3 s.
+  - The Shadow: 4 towers, attacks every 3.6 s.
+  - Every boss attacks 18% faster and moves 12% faster after each weak point.
+  - The thief must be tagged 4 times and gets 12% faster each time.
+  - Room 2's Big pressure plate must be held for 2 s.
+- **Tested in play mode:**
+  - The boy rigs and walks with his own face and clothes.
+  - The thief stays at 0.10–0.16 m for the whole chase.
+  - Clara's lines are framed on her face.

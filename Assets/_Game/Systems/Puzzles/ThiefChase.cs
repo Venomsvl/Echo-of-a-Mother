@@ -48,11 +48,14 @@ public class ThiefChase : Objective
         bool chased = playerD < 6f || flee > 0f;
         if (to.magnitude > 0.2f && chased)
         {
-            var next = thief.position + to.normalized * runSpeed * Time.deltaTime;
-            if (Physics.Raycast(next + Vector3.up, Vector3.down, out var hit, 3f, ~LayerMask.GetMask("Player", "Tiny"), QueryTriggerInteraction.Ignore)) next.y = hit.point.y;
-            thief.position = next;
-            thief.rotation = Quaternion.Slerp(thief.rotation, Quaternion.LookRotation(to), Time.deltaTime * 10f);
-            moving = 1f;
+            var dir = StepDir(to.normalized);
+            if (dir != Vector3.zero)
+            {
+                thief.position = groundedNext;
+                thief.rotation = Quaternion.Slerp(thief.rotation, Quaternion.LookRotation(dir), Time.deltaTime * 10f);
+                moving = 1f;
+            }
+            else if (blockedFor > 1.5f) { spot = (spot + 1) % hidingSpots.Length; blockedFor = 0f; } // stuck: pick another spot
         }
         else
         {
@@ -64,6 +67,36 @@ public class ThiefChase : Objective
         bool big = PlayerSize && PlayerSize.Size == global::PlayerSize.Big;
         if (big && playerD < 3f) { GameHUD.Hint(RoomDirector.Format("He's too scared of you while you're Big! Shrink with {Shrink}."), 2.5f); }
         if (!big && flee <= 0f && playerD < catchDistance + 0.3f * Player.transform.localScale.y) StartCoroutine(Tagged());
+    }
+
+    Vector3 groundedNext;
+    float blockedFor;
+    static readonly float[] Angles = { 0f, 35f, -35f, 70f, -70f, 110f, -110f };
+
+    /// <summary>
+    /// He runs on the ground like Clara does: a step is only taken if nothing blocks it at knee height
+    /// and the floor there is within a small step of where he stands (no hopping onto walls or
+    /// furniture). If the straight line is blocked he steers around it.
+    /// </summary>
+    Vector3 StepDir(Vector3 want)
+    {
+        int mask = ~LayerMask.GetMask("Player", "Tiny", "Ignore Raycast");
+        float step = runSpeed * Time.deltaTime, maxRise = 0.18f;
+        var pos = thief.position;
+        foreach (var a in Angles)
+        {
+            var d = Quaternion.Euler(0, a, 0) * want;
+            if (Physics.Raycast(pos + Vector3.up * 0.1f, d, 0.25f + step, mask, QueryTriggerInteraction.Ignore)) continue;
+            var next = pos + d * step;
+            if (!Physics.Raycast(next + Vector3.up * maxRise, Vector3.down, out var hit, maxRise + 0.6f, mask, QueryTriggerInteraction.Ignore)) continue;
+            if (Mathf.Abs(hit.point.y - pos.y) > maxRise) continue;
+            next.y = hit.point.y;
+            groundedNext = next;
+            blockedFor = 0f;
+            return d;
+        }
+        blockedFor += Time.deltaTime;
+        return Vector3.zero;
     }
 
     IEnumerator Tagged()
@@ -84,6 +117,7 @@ public class ThiefChase : Objective
         if (laughSound) voice.PlayOneShot(laughSound);
         yield return new WaitForSeconds(0.3f);
         spot = (spot + 1) % hidingSpots.Length;
+        runSpeed *= 1.12f; // he gets quicker every time he's caught
         // He bolts for the next hiding spot; Clara gets a moment's head start penalty.
         flee = 2.5f;
         yield return new WaitForSeconds(0.2f);

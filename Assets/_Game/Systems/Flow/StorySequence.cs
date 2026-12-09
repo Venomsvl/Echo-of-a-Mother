@@ -41,6 +41,32 @@ public class StorySequence : MonoBehaviour
 
     public Coroutine Play() => StartCoroutine(Run());
 
+    /// <summary>
+    /// A medium close-up of Clara: in front of her and a little to the side, at eye level, looking at
+    /// her face. Tries a few angles and keeps the first one with a clear line of sight (no walls).
+    /// </summary>
+    static void FrameClara(Transform clara, out Vector3 camPos, out Vector3 look)
+    {
+        float sc = clara.lossyScale.y;
+        var anim = clara.GetComponentInChildren<Animator>();
+        var head = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+        var eyes = head ? head.position + Vector3.up * 0.06f * sc : clara.position + Vector3.up * 1.58f * sc;
+        look = eyes - Vector3.up * 0.12f * sc; // between face and shoulders
+        int mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
+        float want = 1.9f * sc;
+        camPos = eyes + clara.forward * want;
+        float best = -1f;
+        foreach (var yaw in new[] { 28f, -28f, 55f, -55f, 0f, 150f, -150f })
+        {
+            var dir = Quaternion.Euler(0, yaw, 0) * clara.forward;
+            dir = (dir + Vector3.up * 0.06f).normalized;
+            float d = want;
+            if (Physics.SphereCast(eyes, 0.12f * sc, dir, out var hit, want, mask, QueryTriggerInteraction.Ignore)) d = Mathf.Max(0f, hit.distance - 0.08f * sc);
+            if (d >= want * 0.95f) { camPos = eyes + dir * d; return; }
+            if (d > best) { best = d; camPos = eyes + dir * Mathf.Max(d, 0.5f * sc); }
+        }
+    }
+
     IEnumerator Run()
     {
         Playing = true;
@@ -63,7 +89,12 @@ public class StorySequence : MonoBehaviour
 
             Vector3 startPos = cam ? cam.transform.position : Vector3.zero;
             Quaternion startRot = cam ? cam.transform.rotation : Quaternion.identity;
-            bool hasShot = b.shot && cam;
+            // Shots of Clara are framed live on wherever she really is (a fixed spot placed at the
+            // room start would aim at empty floor, or at her chest, once she has moved).
+            bool live = cam && player && (b.speaker == "Clara" || (b.shot && b.shot.name.Contains("Clara")));
+            Vector3 livePos = default, liveLook = default;
+            if (live) FrameClara(player.transform, out livePos, out liveLook);
+            bool hasShot = (b.shot || live) && cam;
             if (hasShot && follow) follow.enabled = false;
 
             float minTime = 0.4f;
@@ -72,8 +103,18 @@ public class StorySequence : MonoBehaviour
                 if (hasShot)
                 {
                     float blend = Mathf.SmoothStep(0, 1, Mathf.Clamp01(t / 0.9f));
-                    Vector3 target = b.shot.position + b.shot.forward * (b.pushIn * t / b.seconds);
-                    Quaternion rot = b.lookAt ? Quaternion.LookRotation(b.lookAt.position - target) : b.shot.rotation;
+                    Vector3 target; Quaternion rot;
+                    if (live)
+                    {
+                        float sc = player.transform.lossyScale.y;
+                        target = livePos + (liveLook - livePos).normalized * (0.25f * sc * t / b.seconds);
+                        rot = Quaternion.LookRotation(liveLook - target);
+                    }
+                    else
+                    {
+                        target = b.shot.position + b.shot.forward * (b.pushIn * t / b.seconds);
+                        rot = b.lookAt ? Quaternion.LookRotation(b.lookAt.position - target) : b.shot.rotation;
+                    }
                     // First beat with a shot cuts; later ones glide from the previous framing.
                     cam.transform.SetPositionAndRotation(Vector3.Lerp(startPos, target, blend), Quaternion.Slerp(startRot, rot, blend));
                 }

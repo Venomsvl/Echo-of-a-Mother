@@ -66,6 +66,9 @@ public class Boss : Objective
         Game.I.ShowBoss(displayName, weakPoints.Length == 0 ? 0 : (float)left / weakPoints.Length);
         if (hurtSound) voice.PlayOneShot(hurtSound);
         stun = 2f;
+        // Each hit makes it angrier: attacks come quicker and it moves faster.
+        attackInterval = Mathf.Max(1.4f, attackInterval * 0.82f);
+        moveSpeed *= 1.12f;
         StartCoroutine(Flinch());
         if (left == 0) StartCoroutine(Defeat());
         else GameHUD.Hint(left + (left == 1 ? " weak point left!" : " weak points left!"), 3f);
