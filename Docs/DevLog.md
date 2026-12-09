@@ -239,3 +239,29 @@ For each room it:
   - Event fields are now initialized, so the builder can wire cutscene events.
   - Room 3 originally spawned under a floating demo camera; the spawn is now set on the courtyard steps.
   - The hint line was moved up so it no longer overlaps the size HUD.
+
+### Step 19: One continuous journey (start scene, transitions, pause)
+- **Play always starts at the Title.** `Systems/Editor/PlayFromTitle.cs` sets the editor's play-mode start scene to `Scenes/Game/Title.unity`, whatever scene is open. To test a single room, untick **Tools > Shrink & Grow > Play From Title**.
+- **How the rooms connect.** In the story, the Shadow is always one room ahead and Clara follows its trail through time. The game now shows that on screen:
+  1. **Clearing a room:** after the outro, the Shadow appears, walks into the exit portal and vanishes (`Flow/ShadowGlimpse.cs`). The hint says to follow it.
+  2. **Entering the portal:** a portal-white flash, then a journey card on black while the next room loads (`Game.Journey`).
+  3. **Arriving:** Clara drops out of a portal burst with a whoosh and a camera bump (`RoomDirector.Arrive`). Then come the room's title card and intro.
+
+| Into | Journey card |
+|---|---|
+| Home | "It began on an ordinary night." |
+| Room 1 | "Clara steps through the tear after the Shadow. Year 2149." |
+| Room 2 | "The Shadow is always one step ahead... Sixty-six million years ago." |
+| Room 3 | "Every jump costs her a memory... London, 1889." |
+| Room 4 | "The last portal doesn't lead to a time at all. It leads to a memory." |
+| Ending | "She breaks the device. Time folds back on itself." |
+
+- **Continue:** the furthest room reached is saved. The title shows **Continue (room name)** above New Game. Finishing the game clears the save.
+- **Pause screen** (Esc / Start): Paused, the current room's name, Resume / Restart room / Quit to title, and the controls for the current device.
+- The HUD hides during cutscenes.
+- Cutscene cameras pull in front of any wall between them and the subject.
+- **Tested in play mode:**
+  - Pressing Play with Room 2 open starts at the Title.
+  - Title → Home → Room 1 (white flash and journey card) → arrival portal.
+  - Room 1: vent, then Warden-7, then the Shadow glimpse; through the exit into Room 2.
+  - Progress saved; the pause screen shows; the cards into Room 4 and the Ending show.

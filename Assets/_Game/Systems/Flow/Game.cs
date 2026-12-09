@@ -13,9 +13,14 @@ public class Game : MonoBehaviour
     /// <summary>Story order. Each entry is a scene in Assets/_Game/Scenes/Game.</summary>
     public static readonly string[] Flow = { "Title", "Home", "Room01", "Room02", "Room03", "Room04", "Ending" };
 
+    /// <summary>Names shown to the player (Continue option, journey cards).</summary>
+    public static readonly string[] FlowNames = { "Title", "Home", "The Future Lab", "The Jungle", "The Clocktower", "The Pillow Fort", "Ending" };
+
     public static Game I { get; private set; }
 
-    CanvasGroup fader;
+    CanvasGroup fader, journeyGroup;
+    Image faderImage;
+    TextMeshProUGUI journeyLine, journeyPlace;
     RectTransform barTop, barBottom;
     TextMeshProUGUI speakerLabel, lineLabel, cardTitle, cardSub;
     CanvasGroup subtitleGroup, cardGroup, bossGroup;
@@ -74,10 +79,18 @@ public class Game : MonoBehaviour
 
         // Fader on top of everything.
         var f = UIKit.Stretch("Fader", transform);
-        UIKit.Image(f, Color.black);
+        faderImage = UIKit.Image(f, Color.black);
         fader = f.gameObject.AddComponent<CanvasGroup>();
         fader.alpha = 1f;
         fader.blocksRaycasts = false;
+
+        // Journey card (shown on black between rooms).
+        var j = UIKit.Rect("Journey", transform, 0.5f, 0.5f, Vector2.zero, new Vector2(1600, 300));
+        journeyGroup = j.gameObject.AddComponent<CanvasGroup>();
+        journeyGroup.alpha = 0f;
+        journeyLine = UIKit.Text(UIKit.Rect("Line", j, 0.5f, 1f, Vector2.zero, new Vector2(1500, 150), new Vector2(0.5f, 1f)), "", 44, TextAlignmentOptions.Center, new Color(1f, 0.95f, 0.88f));
+        journeyPlace = UIKit.Text(UIKit.Rect("Place", j, 0.5f, 0f, Vector2.zero, new Vector2(1500, 90), new Vector2(0.5f, 0f)), "", 36, TextAlignmentOptions.Center, new Color(1f, 0.78f, 0.45f));
+        journeyPlace.fontStyle = FontStyles.Italic;
 
         musicA = gameObject.AddComponent<AudioSource>();
         musicB = gameObject.AddComponent<AudioSource>();
@@ -101,17 +114,68 @@ public class Game : MonoBehaviour
     public void Load(int index) { if (!loading) StartCoroutine(LoadRoutine(Flow[index])); }
     public void Load(string scene) { if (!loading) StartCoroutine(LoadRoutine(scene)); }
 
+    /// <summary>What the player reads while travelling into each scene, so rooms join up as one journey.</summary>
+    static readonly System.Collections.Generic.Dictionary<string, string[]> Journey = new System.Collections.Generic.Dictionary<string, string[]>
+    {
+        { "Home",   new[] { "It began on an ordinary night.", "The night she said \"five more minutes\"." } },
+        { "Room01", new[] { "Clara steps through the tear after the Shadow.", "The trail leads forward in time. Year 2149." } },
+        { "Room02", new[] { "The Shadow is always one step ahead. The portal drags her backwards.", "Sixty-six million years ago." } },
+        { "Room03", new[] { "Every jump costs her a memory she doesn't notice losing.", "London, 1889. Closer to him now." } },
+        { "Room04", new[] { "The last portal doesn't lead to a time at all.", "It leads to a memory." } },
+        { "Ending", new[] { "She breaks the device. Time folds back on itself.", "To the night it all began." } },
+    };
+
+    /// <summary>Furthest room reached, for Continue on the title screen.</summary>
+    public static int SavedProgress => PlayerPrefs.GetInt("ShrinkGrow.Progress", 0);
+    public static bool ArrivedByPortal { get; private set; }
+
     IEnumerator LoadRoutine(string scene)
     {
         loading = true;
         Time.timeScale = 1f;
+        AudioListener.pause = false;
         SetLetterbox(false);
         HideSubtitle();
         ShowBoss(null);
-        yield return Fade(1f, 0.8f);
+        string from = SceneManager.GetActiveScene().name;
+        bool travelling = from != scene && Journey.ContainsKey(scene) && scene != "Title";
+        ArrivedByPortal = travelling && from != "Title" && scene != "Ending";
+
+        if (travelling && from != "Title")
+        {
+            // Portal flash: white, then down to black.
+            faderImage.color = new Color(0.85f, 0.95f, 1f);
+            yield return Fade(1f, 0.35f);
+            for (float t = 0; t < 0.6f; t += Time.unscaledDeltaTime) { faderImage.color = Color.Lerp(new Color(0.85f, 0.95f, 1f), Color.black, t / 0.6f); yield return null; }
+            faderImage.color = Color.black;
+        }
+        else yield return Fade(1f, 0.8f);
+
         var op = SceneManager.LoadSceneAsync(scene);
+        op.allowSceneActivation = false;
+        if (travelling)
+        {
+            // Journey card while the next scene loads in the background.
+            var lines = Journey[scene];
+            journeyLine.text = lines[0];
+            journeyPlace.text = lines[1];
+            for (float t = 0; t < 1f; t += Time.unscaledDeltaTime * 1.5f) { journeyGroup.alpha = t; yield return null; }
+            journeyGroup.alpha = 1f;
+            float hold = 3.2f;
+            while (hold > 0f && !(GameInput.Jump.WasPressedThisFrame() || GameInput.Interact.WasPressedThisFrame())) { hold -= Time.unscaledDeltaTime; yield return null; }
+        }
+        while (op.progress < 0.9f) yield return null;
+        op.allowSceneActivation = true;
         while (!op.isDone) yield return null;
         yield return null;
+        if (travelling)
+        {
+            for (float t = 1f; t > 0f; t -= Time.unscaledDeltaTime * 2f) { journeyGroup.alpha = t; yield return null; }
+            journeyGroup.alpha = 0f;
+        }
+        int index = System.Array.IndexOf(Flow, scene);
+        if (index >= 1 && index < Flow.Length - 1 && index > SavedProgress) { PlayerPrefs.SetInt("ShrinkGrow.Progress", index); PlayerPrefs.Save(); }
+        if (scene == "Ending") { PlayerPrefs.SetInt("ShrinkGrow.Progress", 0); PlayerPrefs.Save(); }
         loading = false;
         yield return Fade(0f, 1.2f);
     }

@@ -21,6 +21,11 @@ public class RoomDirector : MonoBehaviour
     public StorySequence outro;
     public ExitPortal exit;
     public bool autoAdvance;          // for rooms that end on a cutscene instead of a portal
+    [Header("Arrival & exit (joins the rooms into one journey)")]
+    public GameObject arrivalEffect;  // portal burst Clara falls out of
+    public AudioClip arrivalSound;
+    public ShadowGlimpse shadowGlimpse;
+    [TextArea] public string exitHint = "A way forward has opened.";
     public UnityEvent onRoomComplete = new UnityEvent();
 
     IEnumerator Start()
@@ -28,6 +33,7 @@ public class RoomDirector : MonoBehaviour
         yield return null;
         if (music) Game.I.PlayMusic(music, musicVolume);
         if (exit) exit.gameObject.SetActive(false);
+        Arrive();
         StartCoroutine(Game.I.TitleCard(roomTitle, roomSubtitle));
         yield return new WaitForSeconds(1.2f);
         if (intro) yield return intro.Play();
@@ -57,9 +63,24 @@ public class RoomDirector : MonoBehaviour
         if (exit)
         {
             exit.gameObject.SetActive(true);
-            GameHUD.Hint("A way forward has opened.", 5f);
+            if (shadowGlimpse) shadowGlimpse.Play();
+            GameHUD.Hint(exitHint, 6f);
         }
         else if (autoAdvance) Game.I.Next();
+    }
+
+    /// <summary>Clara tumbles out of a portal where the last room's portal dropped her.</summary>
+    void Arrive()
+    {
+        var player = FindAnyObjectByType<PlayerController>();
+        if (!player || !arrivalEffect) return;
+        var p = player.transform.position;
+        var fx = Instantiate(arrivalEffect, p + Vector3.up * 1.3f, Quaternion.LookRotation(player.transform.forward));
+        fx.transform.localScale *= 1.6f;
+        Destroy(fx, 4f);
+        if (arrivalSound) AudioSource.PlayClipAtPoint(arrivalSound, p, 0.9f);
+        player.Teleport(p + Vector3.up * 0.8f, player.transform.rotation);
+        CameraShake.Add(0.25f);
     }
 
     /// <summary>Replaces {Shrink}, {Grow}, {Jump}, {Interact} with the current device's button names.</summary>

@@ -278,6 +278,27 @@ public static class GameBuilder
         return ep;
     }
 
+    /// <summary>Joins a room to the journey: Clara arrives out of a portal, and when the room is cleared
+    /// the Shadow appears, walks into the exit portal ahead of her and vanishes.</summary>
+    static void Connect(Room r, string exitHint, bool glimpse = true)
+    {
+        r.director.arrivalEffect = AssetDatabase.LoadAssetAtPath<GameObject>(Find("Portal blue", "Assets", "Prefab") ?? "");
+        r.director.arrivalSound = Clip("Portal_Whoosh");
+        r.director.exitHint = exitHint;
+        if (!glimpse || !r.director.exit) return;
+        var portal = r.director.exit.transform;
+        var start = Near(r, portal.position - r.Fwd * 7f + r.Right * 2.5f);
+        var look = portal.position - start; look.y = 0;
+        var s = AddCharacter(r, "ShadowHuman", start, Quaternion.LookRotation(look.sqrMagnitude > 0.01f ? look : r.Fwd).eulerAngles.y, 1.3f);
+        if (!s) return;
+        s.name = "ShadowGlimpse";
+        var g = s.AddComponent<ShadowGlimpse>();
+        g.portal = portal;
+        g.vanishSound = Clip("Portal_Whoosh");
+        s.SetActive(false);
+        r.director.shadowGlimpse = g;
+    }
+
     static void AddEnergyCores(Room r, int count)
     {
         var gem = Find("4SideDiamond", "Assets", "Prefab");
@@ -460,6 +481,7 @@ public static class GameBuilder
         r.director.outro = outro;
         UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(r.director.onRoomComplete, device.gameObject.SetActive, false);
         AddPortal(r, shadowPos);
+        r.director.exitHint = "The tear in the air is still open. Follow the Shadow!";
         return Done(r, "Home");
     }
 
@@ -563,6 +585,7 @@ public static class GameBuilder
             B("", "For a second, something tiny in a red scarf darts past... and is gone.", 3.8f, wide),
             B("Clara", "...Adam had a scarf just like that.", 3.2f, onClara));
         AddPortal(r, Near(r, arena + r.Fwd * 8f));
+        Connect(r, "The Shadow just went through the portal. Follow it!");
         return Done(r, "Room01");
     }
 
@@ -632,6 +655,7 @@ public static class GameBuilder
             B("Clara", "Another core is missing from my belt. Who keeps taking them?", 3.4f, onClara),
             B("", "Every time she grows, the screen's edges stay a little darker.", 3.4f, wide));
         AddPortal(r, Near(r, arena + r.Fwd * 7f));
+        Connect(r, "The Shadow slipped through another portal. Don't lose it!");
         return Done(r, "Room02");
     }
 
@@ -688,6 +712,7 @@ public static class GameBuilder
             B("Clara", "Adam's toy robot. ...He was here.", 3.6f, onClara),
             B("", "In the polished brass, her reflection moves a beat late, and a little too big.", 4f, onClara));
         AddPortal(r, Near(r, r.spawn + r.Fwd * 16f));
+        Connect(r, "The Shadow is heading home... through the last portal.");
         return Done(r, "Room03");
     }
 
@@ -780,6 +805,7 @@ public static class GameBuilder
         if (adam) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(reveal.beats[5].onBeat, adam.SetActive, true);
         r.director.outro = reveal;
         r.director.autoAdvance = true;
+        Connect(r, "", false);
         Save();
         return Done(r, "Room04");
     }

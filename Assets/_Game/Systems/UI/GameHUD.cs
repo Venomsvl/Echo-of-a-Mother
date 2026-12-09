@@ -15,7 +15,7 @@ public class GameHUD : MonoBehaviour
     Image[] cells;
     Image refill;
     TextMeshProUGUI sizeLabel, promptLabel, hintLabel;
-    CanvasGroup hintGroup;
+    CanvasGroup hintGroup, rootGroup;
     float hintTimer;
 
     static readonly Color CellOn = new Color(0.35f, 0.9f, 1f);
@@ -34,6 +34,8 @@ public class GameHUD : MonoBehaviour
         var canvas = gameObject.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 10;
+        rootGroup = gameObject.AddComponent<CanvasGroup>();
+        rootGroup.blocksRaycasts = false;
         var scaler = gameObject.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1920, 1080);
@@ -71,6 +73,8 @@ public class GameHUD : MonoBehaviour
 
     void Update()
     {
+        // Hide the HUD while a cutscene is playing.
+        rootGroup.alpha = Mathf.MoveTowards(rootGroup.alpha, StorySequence.AnyPlaying ? 0f : 1f, Time.unscaledDeltaTime * 4f);
         if (device == null) device = FindAnyObjectByType<SizeDevice>();
         if (device == null) return;
         for (int i = 0; i < cells.Length; i++)

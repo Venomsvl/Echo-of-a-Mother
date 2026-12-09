@@ -219,6 +219,13 @@ public static class BuildKit
 
     public static Transform Shot(string name, Transform parent, Vector3 pos, Vector3 lookAt)
     {
+        // Keep cutscene cameras out of walls: if geometry sits between the subject and the camera,
+        // pull the camera in to just in front of it.
+        Physics.SyncTransforms();
+        var dir = pos - lookAt;
+        float dist = dir.magnitude;
+        if (dist > 0.01f && Physics.SphereCast(lookAt, 0.2f, dir / dist, out var hit, dist, ~0, QueryTriggerInteraction.Ignore))
+            pos = lookAt + dir / dist * Mathf.Max(0.8f, hit.distance - 0.15f);
         var t = Group(name, parent);
         t.position = pos;
         t.rotation = Quaternion.LookRotation(lookAt - pos);

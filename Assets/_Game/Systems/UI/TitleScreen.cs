@@ -43,7 +43,9 @@ public class TitleScreen : MonoBehaviour
         var list = UIKit.Rect("Menu", main, 0f, 0.5f, new Vector2(130, -10), new Vector2(900, 400), new Vector2(0f, 1f));
         mainMenu = list.gameObject.AddComponent<MenuList>();
         mainMenu.moveSound = moveSound; mainMenu.submitSound = submitSound;
-        mainMenu.Add("New Game", () => StartCoroutine(StartGame()));
+        if (Game.SavedProgress >= 2)
+            mainMenu.Add("Continue  <size=60%><alpha=#99>" + Game.FlowNames[Game.SavedProgress] + "</size>", () => StartCoroutine(StartGame(Game.SavedProgress)));
+        mainMenu.Add("New Game", () => StartCoroutine(StartGame(1)));
         mainMenu.Add("Customize Clara", () => SetCustomize(true));
         mainMenu.Add("Quit", Quit);
         mainMenu.Build();
@@ -113,12 +115,12 @@ public class TitleScreen : MonoBehaviour
         }
     }
 
-    IEnumerator StartGame()
+    IEnumerator StartGame(int index)
     {
         mainMenu.enabled = false;
         GameInput.UseMenus(false);
         yield return null;
-        Game.I.Next();
+        Game.I.Load(index);
     }
 
     void Quit()

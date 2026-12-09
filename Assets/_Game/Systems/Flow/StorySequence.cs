@@ -30,6 +30,11 @@ public class StorySequence : MonoBehaviour
     public UnityEvent onFinished = new UnityEvent();
 
     public bool Playing { get; private set; }
+    static int playingCount;
+    /// <summary>True while any cutscene is running (the HUD hides itself).</summary>
+    public static bool AnyPlaying => playingCount > 0;
+    void OnDisable() { if (Playing) { Playing = false; playingCount = Mathf.Max(0, playingCount - 1); } }
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetCount() => playingCount = 0;
     public bool Finished { get; private set; }
 
     void Start() { if (playOnStart) Play(); }
@@ -39,6 +44,7 @@ public class StorySequence : MonoBehaviour
     IEnumerator Run()
     {
         Playing = true;
+        playingCount++;
         var player = FindAnyObjectByType<PlayerController>();
         var size = player ? player.GetComponent<SizeDevice>() : null;
         var cam = Camera.main;
@@ -82,6 +88,7 @@ public class StorySequence : MonoBehaviour
         if (follow) { follow.enabled = true; follow.SnapBehindTarget(); }
         if (player) player.InputLocked = false;
         if (size) size.Locked = false;
+        if (Playing) playingCount = Mathf.Max(0, playingCount - 1);
         Playing = false;
         Finished = true;
         onFinished?.Invoke();
