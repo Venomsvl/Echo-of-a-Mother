@@ -9,6 +9,7 @@ using UnityEngine;
 public class ThiefChase : Objective
 {
     public Transform thief;
+    public override Vector3 MarkerPosition => thief ? thief.position : transform.position;
     public Transform[] hidingSpots = new Transform[0];
     public int tagsNeeded = 3;
     public float runSpeed = 2.4f;

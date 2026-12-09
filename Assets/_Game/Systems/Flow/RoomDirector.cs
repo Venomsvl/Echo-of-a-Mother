@@ -28,6 +28,22 @@ public class RoomDirector : MonoBehaviour
     [TextArea] public string exitHint = "A way forward has opened.";
     public UnityEvent onRoomComplete = new UnityEvent();
 
+    /// <summary>Where the objective marker should point right now (null = nothing to show).</summary>
+    public static Vector3? MarkerTarget
+    {
+        get
+        {
+            if (!active) return null;
+            if (active.current && !active.current.Done) return active.current.MarkerPosition;
+            if (active.exit && active.exit.gameObject.activeInHierarchy) return active.exit.transform.position;
+            return null;
+        }
+    }
+    static RoomDirector active;
+    Objective current;
+    void OnEnable() => active = this;
+    void OnDisable() { if (active == this) active = null; }
+
     IEnumerator Start()
     {
         yield return null;
@@ -45,6 +61,7 @@ public class RoomDirector : MonoBehaviour
             if (i < objectiveIntros.Length && objectiveIntros[i]) yield return objectiveIntros[i].Play();
             if (i < objectiveMusic.Length && objectiveMusic[i]) Game.I.PlayMusic(objectiveMusic[i], musicVolume);
             o.BeginObjective();
+            current = o;
             string hint = i < objectiveHints.Length ? objectiveHints[i] : null;
             if (!string.IsNullOrEmpty(hint)) GameHUD.Hint(Format(hint), 7f);
             float nag = 0;
@@ -54,6 +71,7 @@ public class RoomDirector : MonoBehaviour
                 if (nag > 40f && !string.IsNullOrEmpty(hint)) { GameHUD.Hint(Format(hint), 6f); nag = 0; }
                 yield return null;
             }
+            current = null;
             yield return new WaitForSeconds(0.6f);
         }
 

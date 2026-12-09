@@ -265,3 +265,17 @@ For each room it:
   - Title → Home → Room 1 (white flash and journey card) → arrival portal.
   - Room 1: vent, then Warden-7, then the Shadow glimpse; through the exit into Room 2.
   - Progress saved; the pause screen shows; the cards into Room 4 and the Ending show.
+
+### Step 20: Play-test fixes (home, getting stuck small, finding the vent)
+- **Home is a real home now.** It moved from the building's ground-floor lobby to the furnished flat upstairs in the Apartment Kit (living room, sofa, TV, kitchen, bedrooms). Adam plays on the rug, and the size device glows on Clara's workbench (the computer desk). Warm lamps were added. The Title and Ending use the same flat.
+- **No more getting stuck small.**
+  - Growing needs room, and small Clara often stands against a wall or under a shelf.
+  - Pressing grow now steps her to the nearest clear spot within about 1.5 m and grows there.
+  - If there's no space nearby, a hint says "No room to grow here. Step out into the open first."
+  - The headroom check is a little more forgiving.
+- **Safe spawns.** The builder never starts Clara under a container or shelf. Room 1's spawn was under one, so she couldn't grow at the start.
+- **Objective marker.** A small orange diamond with a distance ("7 m") marks the current goal: the vent, Adam, the workbench, the nearest boss weak point, the thief, then the exit portal. Off screen it sits on the edge and points the way. It hides during cutscenes and once you arrive.
+- **Creator layout.** The text moved further from the left edge.
+- **Tested in play mode:**
+  - Shrink, then grow at the Room 1 spawn, inside the vent, and pressed against a wall (stepped out 0.35 m and grew); Big works too.
+  - The marker points to the vent in Room 1 and to Adam, then the workbench, in Home.

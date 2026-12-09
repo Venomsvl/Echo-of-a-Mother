@@ -17,6 +17,10 @@ public class GameHUD : MonoBehaviour
     TextMeshProUGUI sizeLabel, promptLabel, hintLabel;
     CanvasGroup hintGroup, rootGroup;
     float hintTimer;
+    RectTransform marker, markerPointer;
+    CanvasGroup markerGroup;
+    TextMeshProUGUI markerLabel;
+    static readonly Color MarkerColor = new Color(1f, 0.72f, 0.3f);
 
     static readonly Color CellOn = new Color(0.35f, 0.9f, 1f);
     static readonly Color CellOff = new Color(1f, 1f, 1f, 0.15f);
@@ -69,6 +73,61 @@ public class GameHUD : MonoBehaviour
         hintLabel.rectTransform.anchorMax = Vector2.one;
         hintLabel.rectTransform.sizeDelta = Vector2.zero;
         hintGroup.alpha = 0f;
+
+        // Objective marker: a glowing diamond over whatever Clara should head for, with the distance.
+        // Off screen it slides to the edge and points the way.
+        marker = Rect("ObjectiveMarker", transform, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(40, 40));
+        markerGroup = marker.gameObject.AddComponent<CanvasGroup>();
+        markerGroup.alpha = 0f;
+        var outer = Rect("Diamond", marker, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(26, 26));
+        outer.localRotation = Quaternion.Euler(0, 0, 45);
+        outer.gameObject.AddComponent<Image>().color = MarkerColor;
+        var inner = Rect("Core", marker, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(11, 11));
+        inner.localRotation = Quaternion.Euler(0, 0, 45);
+        inner.gameObject.AddComponent<Image>().color = new Color(1f, 0.97f, 0.9f);
+        markerPointer = Rect("Pointer", marker, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(14, 14));
+        markerPointer.gameObject.AddComponent<Image>().color = MarkerColor;
+        markerLabel = Text("Distance", marker, new Vector2(0.5f, 0.5f), new Vector2(0, -34), new Vector2(160, 30), 22, TextAlignmentOptions.Center);
+        markerLabel.color = new Color(1f, 0.93f, 0.82f);
+        markerLabel.outlineWidth = 0.2f;
+        markerLabel.outlineColor = new Color32(0, 0, 0, 200);
+    }
+
+    void UpdateMarker()
+    {
+        var target = RoomDirector.MarkerTarget;
+        var cam = Camera.main;
+        bool show = target.HasValue && cam && device && !StorySequence.AnyPlaying && Time.timeScale > 0f;
+        float dist = show ? Vector3.Distance(device.transform.position, target.Value) : 0f;
+        if (show && dist < 1.6f) show = false; // you're there
+        markerGroup.alpha = Mathf.MoveTowards(markerGroup.alpha, show ? 1f : 0f, Time.unscaledDeltaTime * 4f);
+        if (!show) return;
+
+        var sp = cam.WorldToScreenPoint(target.Value + Vector3.up * 1.1f);
+        var c = new Vector2(Screen.width, Screen.height) * 0.5f;
+        var p = new Vector2(sp.x, sp.y);
+        bool behind = sp.z < 0f;
+        if (behind) p = c - (p - c);
+        float m = Mathf.Min(Screen.width, Screen.height) * 0.08f;
+        bool off = behind || p.x < m || p.x > Screen.width - m || p.y < m || p.y > Screen.height - m;
+        var d = p - c;
+        if (off)
+        {
+            if (d.sqrMagnitude < 1f) d = Vector2.down;
+            float k = Mathf.Min((c.x - m) / Mathf.Max(0.001f, Mathf.Abs(d.x)), (c.y - m) / Mathf.Max(0.001f, Mathf.Abs(d.y)));
+            p = c + d * k;
+        }
+        marker.position = p;
+        // Gentle bob so it reads as "alive".
+        marker.localScale = Vector3.one * (1f + Mathf.Sin(Time.unscaledTime * 4f) * 0.06f);
+        markerPointer.gameObject.SetActive(off);
+        if (off)
+        {
+            var dir = d.normalized;
+            markerPointer.anchoredPosition = dir * 26f;
+            markerPointer.localRotation = Quaternion.Euler(0, 0, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg - 45f);
+        }
+        markerLabel.text = Mathf.RoundToInt(dist) + " m";
     }
 
     void Update()
@@ -88,6 +147,8 @@ public class GameHUD : MonoBehaviour
         sizeLabel.color = device.Size == PlayerSize.Small ? new Color(0.45f, 0.8f, 1f)
                         : device.Size == PlayerSize.Big ? new Color(1f, 0.62f, 0.3f) : Color.white;
         promptLabel.text = $"{ButtonPrompts.For(GameAction.Shrink)} shrink   {ButtonPrompts.For(GameAction.Grow)} grow";
+
+        UpdateMarker();
 
         hintTimer -= Time.deltaTime;
         hintGroup.alpha = Mathf.MoveTowards(hintGroup.alpha, hintTimer > 0f ? 1f : 0f, Time.deltaTime * 3f);

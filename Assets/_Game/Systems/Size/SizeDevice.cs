@@ -92,11 +92,18 @@ public class SizeDevice : MonoBehaviour
     {
         if (target < PlayerSize.Small || target > PlayerSize.Big || target == Size) return false;
         if (!infiniteEnergy && Cells <= 0) { Play(noEnergySound, 1f); return false; }
-        if (target > Size && !HasRoomFor(ScaleOf(target)))
+        if (target > Size && !HasRoomFor(ScaleOf(target), transform.position))
         {
-            Play(bonkSound, 1f);
-            GrowBlocked?.Invoke();
-            return false;
+            // Small Clara often stands right against a wall or under a shelf. Rather than refusing,
+            // step her to the nearest clear spot (if there is one close by) and grow there.
+            if (FindRoom(ScaleOf(target), out var spot)) MoveTo(spot);
+            else
+            {
+                Play(bonkSound, 1f);
+                GrowBlocked?.Invoke();
+                GameHUD.Hint("No room to grow here. Step out into the open first.", 3f);
+                return false;
+            }
         }
 
         if (!infiniteEnergy) { Cells--; EnergyChanged?.Invoke(); }
@@ -136,14 +143,41 @@ public class SizeDevice : MonoBehaviour
         return true;
     }
 
-    bool HasRoomFor(float scale)
+    bool HasRoomFor(float scale, Vector3 feet)
     {
-        float r = baseRadius * scale * 0.95f;
-        float h = baseHeight * scale;
-        Vector3 bottom = transform.position + Vector3.up * (r + 0.05f);
-        Vector3 top = transform.position + Vector3.up * Mathf.Max(r + 0.05f, h - r);
+        float r = baseRadius * scale * 0.85f;
+        float h = baseHeight * scale * 0.95f;
+        Vector3 bottom = feet + Vector3.up * (r + 0.08f);
+        Vector3 top = feet + Vector3.up * Mathf.Max(r + 0.08f, h - r);
         int mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
         return !Physics.CheckCapsule(bottom, top, r, mask, QueryTriggerInteraction.Ignore);
+    }
+
+    /// <summary>Searches rings around Clara for floor with enough room for the given scale.</summary>
+    bool FindRoom(float scale, out Vector3 spot)
+    {
+        int mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
+        var here = transform.position;
+        for (float d = 0.35f; d <= 1.8f; d += 0.35f)
+            for (int i = 0; i < 16; i++)
+            {
+                var dir = Quaternion.Euler(0, i * 22.5f, 0) * Vector3.forward;
+                var probe = here + dir * d;
+                // Must be reachable in a straight line at the current size, and have floor under it.
+                if (Physics.Linecast(here + Vector3.up * 0.15f, probe + Vector3.up * 0.15f, mask, QueryTriggerInteraction.Ignore)) continue;
+                if (!Physics.Raycast(probe + Vector3.up * 0.5f, Vector3.down, out var hit, 1.2f, mask, QueryTriggerInteraction.Ignore)) continue;
+                if (HasRoomFor(scale, hit.point)) { spot = hit.point; return true; }
+            }
+        spot = here;
+        return false;
+    }
+
+    void MoveTo(Vector3 feet)
+    {
+        bool was = cc.enabled;
+        cc.enabled = false;
+        transform.position = feet + Vector3.up * 0.02f;
+        cc.enabled = was;
     }
 
     IEnumerator Tween(float from, float to)

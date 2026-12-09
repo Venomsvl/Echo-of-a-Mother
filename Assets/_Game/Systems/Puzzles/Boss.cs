@@ -16,6 +16,19 @@ public class Boss : Objective
     public SmashNode[] weakPoints = new SmashNode[0];
     public Transform body;
     public Vector3 arenaCenter;
+
+    public override Vector3 MarkerPosition
+    {
+        get
+        {
+            // Point at the nearest weak point still standing.
+            SmashNode best = null; float bd = float.MaxValue;
+            var from = Player ? Player.transform.position : transform.position;
+            foreach (var n in weakPoints)
+                if (n && !n.Done) { float d = (n.transform.position - from).sqrMagnitude; if (d < bd) { bd = d; best = n; } }
+            return best ? best.transform.position : (body ? body.position : arenaCenter);
+        }
+    }
     public float arenaRadius = 10f;
     public float moveSpeed = 3f;
     public float attackInterval = 3.5f;

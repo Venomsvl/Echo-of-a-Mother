@@ -18,6 +18,10 @@ public static class GameBuilder
 
     // ------------------------------------------------------------ environments (source scenes)
     static readonly Vector3 Lobby = new Vector3(-12.5f, 1f, 0f);
+    // The furnished flat upstairs in the Apartment Kit scene: living room, computer desk, kitchen, bedrooms.
+    static readonly Vector3 FlatLiving = new Vector3(1.0f, 4.6f, -1.2f);
+    static readonly Vector3 FlatDesk = new Vector3(1.8f, 4.1f, -8.1f);
+    static readonly Vector3 FlatCouch = new Vector3(2.0f, 4.6f, -3.2f);
     public const string HomeSrc = "Assets/Brick Project Studio/Apartment Kit/Scenes/Scene_01.unity";
     public const string Room1Src = "Assets/Sci-Fi Styled Modular Pack/Example scenes/outpost on desert.unity";
     public static string Room2Src => Find("Main Demo Scene", "Assets", "Scene");
@@ -245,13 +249,26 @@ public static class GameBuilder
         var b = WorldBounds();
         Vector3 guess = spawnOverride ?? demoSpawn ?? b.center;
         if (!Ground(guess, out var g, 1.2f, 60f) && !Ground(new Vector3(guess.x, b.max.y + 5, guess.z), out g, 0f, 200f)) g = guess;
-        r.spawn = g;
         r.yaw = yawOverride ?? yaw;
         r.open = OpenPoints(g, searchRadius, 1.5f, 2.6f, 0.45f, 1.2f);
+        // Never start Clara under a shelf or container: she has to be able to grow where she lands.
+        if (!Headroom(g, 2.4f))
+        {
+            var clear = r.open.Where(p => Headroom(p, 2.4f)).OrderBy(p => (p - g).sqrMagnitude).ToList();
+            if (clear.Count > 0) g = clear[0];
+        }
+        r.spawn = g;
         r.player = AddPlayer(g, r.yaw, out r.cam);
         if (!deviceEnabled) r.player.GetComponent<SizeDevice>().Locked = true;
         r.director = r.root.gameObject.AddComponent<RoomDirector>();
         return r;
+    }
+
+    static bool Headroom(Vector3 feet, float height)
+    {
+        Physics.SyncTransforms();
+        const float rad = 0.35f;
+        return !Physics.CheckCapsule(feet + Vector3.up * (rad + 0.1f), feet + Vector3.up * (height - rad), rad, ~0, QueryTriggerInteraction.Ignore);
     }
 
     static Vector3 Near(Room r, Vector3 want)
@@ -430,24 +447,34 @@ public static class GameBuilder
     // ============================================================ HOME (opening)
     public static string BuildHome()
     {
-        var r = Begin(HomeSrc, "Home", 7f, new Vector3(-12.5f, 1f, 0f), 90f, false);
+        // Home is the furnished flat upstairs: Clara starts in the living room, her workbench
+        // (the computer desk) is behind her, and Adam is playing on the rug by the TV.
+        var r = Begin(HomeSrc, "Home", 9f, FlatLiving, 180f, false);
         EnsureLighting(new Color(0.45f, 0.5f, 0.65f), new Color(0.35f, 0.33f, 0.38f), new Color(0.18f, 0.16f, 0.16f), 0.6f, new Color(0.6f, 0.7f, 1f));
         AddLookVolume("Home", 0.5f, -0.4f, new Color(0.85f, 0.88f, 1f), 0.3f);
         r.director.roomTitle = "Echo of a Mother";
         r.director.roomSubtitle = "Home. The night it began.";
+        // Warm lamp light in the living room and over the workbench.
+        PointLight(r.root, FlatLiving + new Vector3(0.5f, 1.9f, -1.0f), new Color(1f, 0.82f, 0.6f), 2.2f, 7f);
+        PointLight(r.root, FlatDesk + new Vector3(0f, 2.2f, 1.2f), new Color(1f, 0.88f, 0.7f), 1.6f, 5f);
         r.director.music = Clip("Music_Room4_Fort_Lullaby");
         r.director.musicVolume = 0.35f;
 
-        var adamPos = Ahead(r, 3f, 1.5f);
-        var adam = AddCharacter(r, "AdamKid", adamPos, r.yaw + 180f);
-        var devicePos = Ahead(r, 6f, -2f);
+        var adamPos = Near(r, new Vector3(0.6f, 4.1f, -2.4f));
+        var adam = AddCharacter(r, "AdamKid", adamPos, 90f);
+        // The device sits on the workbench, next to the computer.
+        var benchTop = FlatDesk + new Vector3(0.6f, 0.8f, 0f);
+        Physics.SyncTransforms();
+        if (Physics.Raycast(FlatDesk + new Vector3(0.6f, 2.5f, 0f), Vector3.down, out var deskHit, 2.4f, ~0, QueryTriggerInteraction.Ignore) && deskHit.point.y > FlatDesk.y + 0.4f)
+            benchTop = deskHit.point;
+        var devicePos = Near(r, FlatDesk + new Vector3(0.2f, 0f, 1.1f)); // where Clara stands to grab it
         var device = Group("SizeDevice", r.root);
-        device.position = devicePos + Vector3.up * 0.9f;
+        device.position = benchTop + Vector3.up * 0.1f;
         Prim(PrimitiveType.Cube, "Case", device, device.position, new Vector3(0.3f, 0.2f, 0.2f), Mat("Device_Case", new Color(0.75f, 0.78f, 0.85f), 0.8f, 0.8f), false);
         Prim(PrimitiveType.Sphere, "Core", device, device.position + Vector3.up * 0.12f, Vector3.one * 0.14f, Mat("Device_Core", Color.black, 0.9f, 0f, new Color(0.3f, 0.9f, 1f) * 5f), false);
         PointLight(device, device.position + Vector3.up * 0.3f, new Color(0.3f, 0.9f, 1f), 2.5f, 3f);
-        var shadowPos = Ahead(r, 5f, 2.5f);
-        var shadow = AddCharacter(r, "ShadowHuman", shadowPos, r.yaw + 180f, 1.6f);
+        var shadowPos = Near(r, new Vector3(2.8f, 4.1f, 1.2f));
+        var shadow = AddCharacter(r, "ShadowHuman", shadowPos, 200f, 1.6f);
         if (shadow) shadow.SetActive(false);
 
         var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 2f, 6f, 2.6f, 25f);
@@ -474,7 +501,7 @@ public static class GameBuilder
         var grab = AddZone(r, devicePos, "GrabDevice", SizeZone.Need.Any, new Vector3(1.6f, 2f, 1.6f));
         var watch = AddZone(r, adamPos, "WatchRobot", SizeZone.Need.Any, new Vector3(1.8f, 2f, 1.8f));
         r.director.objectives = new Objective[] { watch, grab };
-        r.director.objectiveHints = new[] { "Go to Adam.", "Grab the size device from your workbench." };
+        r.director.objectiveHints = new[] { "Adam wants you to see his robot. Go to him.", "Grab the size device from your workbench." };
         r.director.objectiveIntros = new StorySequence[] { null, after };
         var outro = Story("Outro", r.root,
             B("Clara", "Shrink. Grow. Whatever it takes. I'm coming, Adam.", 3.5f, onClara));
@@ -493,7 +520,7 @@ public static class GameBuilder
         EnsureLighting(new Color(0.5f, 0.5f, 0.65f), new Color(0.35f, 0.33f, 0.4f), new Color(0.18f, 0.16f, 0.18f), 0.7f, new Color(0.7f, 0.75f, 1f));
         AddLookVolume("Title", 0.8f, 0.3f, new Color(0.9f, 0.85f, 1f), 0.35f);
         var b = WorldBounds();
-        Ground(Lobby, out var center, 0.5f, 5f);
+        Ground(FlatLiving, out var center, 0.6f, 3f);
         var camGo = new GameObject("Main Camera");
         camGo.tag = "MainCamera";
         var cam = camGo.AddComponent<Camera>();
@@ -503,7 +530,7 @@ public static class GameBuilder
         var pivot = Group("CameraPivot");
         pivot.position = center + Vector3.up * 1.2f;
         var arm = Group("Arm", pivot);
-        arm.position = pivot.position + new Vector3(0, 0.6f, -Mathf.Min(4.5f, b.extents.magnitude * 0.25f));
+        arm.position = pivot.position + new Vector3(0, 0.5f, -2.6f); // small orbit: the flat's living room is cosy
         arm.LookAt(pivot.position);
         camGo.transform.SetPositionAndRotation(arm.position, arm.rotation);
         var clara = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharDir}/ClaraHuman.prefab");
@@ -822,7 +849,7 @@ public static class GameBuilder
             if (l.type == LightType.Directional) { l.intensity = Mathf.Max(l.intensity, 1.6f); l.color = new Color(1f, 0.93f, 0.8f); }
         RenderSettings.ambientIntensity = 1.2f;
         var b = WorldBounds();
-        Ground(Lobby, out var center, 0.5f, 5f);
+        Ground(FlatLiving, out var center, 0.6f, 3f);
         var root = Group("_Epilogue");
         var camGo = new GameObject("Main Camera"); camGo.tag = "MainCamera";
         var cam = camGo.AddComponent<Camera>(); cam.fieldOfView = 45f;

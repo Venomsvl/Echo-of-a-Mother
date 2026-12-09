@@ -58,9 +58,9 @@ public class TitleScreen : MonoBehaviour
         var cre = UIKit.Stretch("Creator", root.transform);
         creatorGroup = cre.gameObject.AddComponent<CanvasGroup>();
         UIKit.Image(UIKit.Rect("Panel", cre, 0f, 0.5f, Vector2.zero, new Vector2(900, 1400), new Vector2(0f, 0.5f)), new Color(0.04f, 0.02f, 0.08f, 0.6f));
-        UIKit.Text(UIKit.Rect("Head", cre, 0f, 0.5f, new Vector2(110, 330), new Vector2(800, 100), new Vector2(0f, 0.5f)), "Dr. Clara Wren", 72, TextAlignmentOptions.Left, new Color(1f, 0.93f, 0.82f), true);
-        UIKit.Text(UIKit.Rect("Sub", cre, 0f, 0.5f, new Vector2(112, 265), new Vector2(800, 50), new Vector2(0f, 0.5f)), "Make her yours. Your choices follow her everywhere.", 28, TextAlignmentOptions.Left, new Color(1f, 1f, 1f, 0.6f));
-        var clist = UIKit.Rect("Options", cre, 0f, 0.5f, new Vector2(70, 190), new Vector2(800, 600), new Vector2(0f, 1f));
+        UIKit.Text(UIKit.Rect("Head", cre, 0f, 0.5f, new Vector2(170, 330), new Vector2(800, 100), new Vector2(0f, 0.5f)), "Dr. Clara Wren", 72, TextAlignmentOptions.Left, new Color(1f, 0.93f, 0.82f), true);
+        UIKit.Text(UIKit.Rect("Sub", cre, 0f, 0.5f, new Vector2(172, 265), new Vector2(800, 50), new Vector2(0f, 0.5f)), "Make her yours. Your choices follow her everywhere.", 28, TextAlignmentOptions.Left, new Color(1f, 1f, 1f, 0.6f));
+        var clist = UIKit.Rect("Options", cre, 0f, 0.5f, new Vector2(130, 190), new Vector2(800, 600), new Vector2(0f, 1f));
         editing = CharacterProfile.Current.Clone();
         creator = clist.gameObject.AddComponent<MenuList>();
         creator.fontSize = 38; creator.spacing = 66;

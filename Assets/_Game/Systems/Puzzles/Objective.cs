@@ -13,6 +13,8 @@ public abstract class Objective : MonoBehaviour
     /// <summary>Called by the RoomDirector when this becomes the current objective.</summary>
     public virtual void BeginObjective() { onBegin?.Invoke(); }
     public bool Done { get; private set; }
+    /// <summary>Where the HUD objective marker points while this is the current objective.</summary>
+    public virtual Vector3 MarkerPosition => transform.position;
     public event Action<Objective> Completed;
 
     protected void Complete()
