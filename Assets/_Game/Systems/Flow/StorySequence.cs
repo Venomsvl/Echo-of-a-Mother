@@ -19,6 +19,8 @@ public class StorySequence : MonoBehaviour
         public Transform shot;        // camera position/rotation; null keeps the current view
         public Transform lookAt;      // optional, overrides shot rotation
         public float pushIn = 0.6f;   // metres the camera drifts forward during the beat
+        public Transform subject;     // optional: frame this character live (with Clara if she speaks)
+        public float bringWithin;     // optional: move the subject to this distance in front of Clara first
         public AudioClip sound;
         public UnityEvent onBeat = new UnityEvent();
     }
@@ -45,6 +47,83 @@ public class StorySequence : MonoBehaviour
     /// A medium close-up of Clara: in front of her and a little to the side, at eye level, looking at
     /// her face. Tries a few angles and keeps the first one with a clear line of sight (no walls).
     /// </summary>
+    static int ViewMask => ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
+
+    static Bounds BoundsOf(Transform t)
+    {
+        var rs = t.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return new Bounds(t.position + Vector3.up * 0.5f, Vector3.one);
+        var b = rs[0].bounds; foreach (var r in rs) if (!(r is ParticleSystemRenderer)) b.Encapsulate(r.bounds);
+        return b;
+    }
+
+    /// <summary>First direction (of several around <paramref name="fwd"/>) with a clear view of <paramref name="look"/>.</summary>
+    static Vector3 Clear(Vector3 look, Vector3 fwd, float want, float radius, float[] yaws)
+    {
+        Vector3 best = look + fwd * want; float bestD = -1f;
+        foreach (var yaw in yaws)
+        {
+            var dir = (Quaternion.Euler(0, yaw, 0) * fwd + Vector3.up * 0.08f).normalized;
+            float d = want;
+            if (Physics.SphereCast(look, radius, dir, out var hit, want, ViewMask, QueryTriggerInteraction.Ignore)) d = Mathf.Max(0f, hit.distance - radius);
+            if (d >= want * 0.95f) return look + dir * d;
+            if (d > bestD) { bestD = d; best = look + dir * Mathf.Max(d, want * 0.35f); }
+        }
+        return best;
+    }
+
+    /// <summary>A shot of any character, sized to how big they are (works for a tiny thief or a giant).</summary>
+    static void FrameSubject(Transform subj, Transform clara, out Vector3 camPos, out Vector3 look)
+    {
+        var b = BoundsOf(subj);
+        float h = Mathf.Max(0.15f, b.size.y);
+        look = b.center + Vector3.up * h * 0.18f;
+        var fwd = subj.forward; fwd.y = 0; fwd = fwd.sqrMagnitude > 0.01f ? fwd.normalized : Vector3.forward;
+        // Something big (a boss) is seen from Clara's side, the way she sees it: that path is open.
+        if (h > 2f && clara) { var tc = clara.position - b.center; tc.y = 0; if (tc.sqrMagnitude > 0.01f) fwd = tc.normalized; }
+        camPos = Clear(look, fwd, Mathf.Max(0.8f, h * 2.6f), Mathf.Max(0.05f, h * 0.08f), new[] { 25f, -25f, 50f, -50f, 0f, 90f, -90f });
+    }
+
+    /// <summary>Clara and who she's talking to, both in frame, seen from the side of the line between them.</summary>
+    static void TwoShot(Transform clara, Transform subj, out Vector3 camPos, out Vector3 look)
+    {
+        float sc = clara.lossyScale.y;
+        var anim = clara.GetComponentInChildren<Animator>();
+        var head = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+        var a = head ? head.position : clara.position + Vector3.up * 1.55f * sc;
+        var sb = BoundsOf(subj);
+        var bpt = sb.center + Vector3.up * sb.size.y * 0.2f;
+        var line = bpt - a; line.y = 0;
+        float sep = line.magnitude;
+        var dir = sep > 0.01f ? line / sep : clara.forward;
+        look = Vector3.Lerp(a, bpt, 0.5f);
+        var side = Vector3.Cross(Vector3.up, dir);
+        float want = Mathf.Clamp(sep * 0.9f + 1.4f * sc, 1.2f * sc, 9f);
+        // Side-on first (both faces in profile), then over Clara's shoulder, then the reverse.
+        camPos = Clear(look, (side - dir * 0.35f).normalized, want, 0.12f * sc, new[] { 0f, 180f, 20f, 160f, -20f, 200f });
+    }
+
+    /// <summary>Puts a character a few metres in front of Clara (on the ground, in plain view) for a face-to-face beat.</summary>
+    static void Bring(Transform subj, Transform clara, float dist)
+    {
+        var to = subj.position - clara.position; to.y = 0;
+        if (to.magnitude <= dist + 1f) { FaceEachOther(subj, clara); return; }
+        var dir = to.normalized;
+        var origin = clara.position + Vector3.up * 0.5f;
+        float d = dist;
+        if (Physics.Raycast(origin, dir, out var hit, dist + 0.3f, ViewMask, QueryTriggerInteraction.Ignore)) d = Mathf.Max(0.8f, hit.distance - 0.4f);
+        var p = clara.position + dir * d;
+        if (Physics.Raycast(p + Vector3.up * 1.5f, Vector3.down, out var g, 3f, ViewMask, QueryTriggerInteraction.Ignore)) p.y = g.point.y;
+        subj.position = p;
+        FaceEachOther(subj, clara);
+    }
+
+    static void FaceEachOther(Transform subj, Transform clara)
+    {
+        var d = clara.position - subj.position; d.y = 0;
+        if (d.sqrMagnitude > 0.01f) { subj.rotation = Quaternion.LookRotation(d); clara.rotation = Quaternion.LookRotation(-d); }
+    }
+
     static void FrameClara(Transform clara, out Vector3 camPos, out Vector3 look)
     {
         float sc = clara.lossyScale.y;
@@ -81,6 +160,7 @@ public class StorySequence : MonoBehaviour
         var audio = GetComponent<AudioSource>(); if (!audio) audio = gameObject.AddComponent<AudioSource>();
         audio.spatialBlend = 0f;
 
+        float baseNear = cam ? cam.nearClipPlane : 0.1f;
         foreach (var b in beats)
         {
             b.onBeat?.Invoke();
@@ -91,11 +171,16 @@ public class StorySequence : MonoBehaviour
             Quaternion startRot = cam ? cam.transform.rotation : Quaternion.identity;
             // Shots of Clara are framed live on wherever she really is (a fixed spot placed at the
             // room start would aim at empty floor, or at her chest, once she has moved).
-            bool live = cam && player && (b.speaker == "Clara" || (b.shot && b.shot.name.Contains("Clara")));
+            bool live = cam && player && (b.subject || b.speaker == "Clara" || (b.shot && b.shot.name.Contains("Clara")));
             Vector3 livePos = default, liveLook = default;
-            if (live) FrameClara(player.transform, out livePos, out liveLook);
+            if (live && b.subject && b.bringWithin > 0f) Bring(b.subject, player.transform, b.bringWithin);
+            if (live && b.subject && b.speaker == "Clara") TwoShot(player.transform, b.subject, out livePos, out liveLook);
+            else if (live && b.subject) FrameSubject(b.subject, player.transform, out livePos, out liveLook);
+            else if (live) FrameClara(player.transform, out livePos, out liveLook);
             bool hasShot = (b.shot || live) && cam;
             if (hasShot && follow) follow.enabled = false;
+            // Leaves and pickups have no colliders to dodge, so clip anything right at the lens.
+            if (hasShot) cam.nearClipPlane = live ? Mathf.Clamp(Vector3.Distance(livePos, liveLook) * 0.3f, 0.05f, 2.5f) : baseNear;
 
             float minTime = 0.4f;
             for (float t = 0; t < b.seconds; t += Time.deltaTime)
@@ -126,6 +211,7 @@ public class StorySequence : MonoBehaviour
         Game.I.HideSubtitle();
         if (fadeOutAtEnd) yield return Game.I.Fade(1f, 0.8f);
         if (letterbox) Game.I.SetLetterbox(false);
+        if (cam) cam.nearClipPlane = baseNear;
         if (follow) { follow.enabled = true; follow.SnapBehindTarget(); }
         if (player) player.InputLocked = false;
         if (size) size.Locked = false;

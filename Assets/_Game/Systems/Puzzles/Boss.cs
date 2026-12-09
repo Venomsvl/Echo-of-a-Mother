@@ -37,6 +37,12 @@ public class Boss : Objective
     public AudioClip attackSound, hurtSound, defeatSound;
     public GameObject defeatEffect;
     public bool active;
+    [Header("Ground creatures (Stalker)")]
+    public Animator animator;          // optional: "Speed" float, "Attack"/"Roar"/"Hurt"/"Die" triggers
+    public float contactRange = 1.4f;  // how close counts as a bite
+    public bool chargeAttack;          // roar, then a straight charge Clara can sidestep
+    bool charging;
+    Vector3 lastPos;
 
     float attackTimer, angle, stun;
     Vector3 velocity;
@@ -65,6 +71,7 @@ public class Boss : Objective
         foreach (var n in weakPoints) if (n && !n.Done) left++;
         Game.I.ShowBoss(displayName, weakPoints.Length == 0 ? 0 : (float)left / weakPoints.Length);
         if (hurtSound) voice.PlayOneShot(hurtSound);
+        if (animator) animator.SetTrigger(left == 0 ? "Die" : "Hurt");
         stun = 2f;
         // Each hit makes it angrier: attacks come quicker and it moves faster.
         attackInterval = Mathf.Max(1.4f, attackInterval * 0.82f);
@@ -97,6 +104,7 @@ public class Boss : Objective
         {
             float k = t / 2.2f;
             body.position = start + Random.insideUnitSphere * 0.15f * (1 - k) + (kind == Kind.Drone ? Vector3.down * k * k * hoverHeight : Vector3.zero);
+            if (animator && kind == Kind.Stalker) { yield return null; continue; } // its death animation plays
             body.Rotate(0, 200 * Time.deltaTime * k, 0);
             if (kind != Kind.Drone) body.localScale = baseScale * (1f - k * 0.9f);
             yield return null;
@@ -104,7 +112,7 @@ public class Boss : Objective
         if (defeatEffect) Destroy(Instantiate(defeatEffect, body.position, Quaternion.identity), 6f);
         DustPuff.Spawn(body.position, 4f);
         Game.I.ShowBoss(null);
-        if (kind != Kind.Drone) body.gameObject.SetActive(false);
+        if (kind != Kind.Drone && !(animator && kind == Kind.Stalker)) body.gameObject.SetActive(false);
         Complete();
     }
 
@@ -122,9 +130,9 @@ public class Boss : Objective
                 Face(target);
                 break;
             case Kind.Stalker:
-                if (stun > 0) break;
+                if (stun > 0 || charging) break;
                 var to = target - body.position; to.y = 0;
-                if (to.magnitude > 1.2f)
+                if (to.magnitude > contactRange * 0.85f)
                 {
                     var step = to.normalized * moveSpeed * Time.deltaTime;
                     var next = body.position + step;
@@ -133,15 +141,22 @@ public class Boss : Objective
                 }
                 Face(target);
                 bool bigPlayer = PlayerSize && PlayerSize.Size == global::PlayerSize.Big;
-                if (to.magnitude < 1.4f && !bigPlayer) Hit(to.normalized, 7f);
+                if (to.magnitude < contactRange && !bigPlayer) { if (animator) animator.SetTrigger("Attack"); Hit(to.normalized, 7f); }
                 break;
             case Kind.Giant:
                 Face(target);
                 break;
         }
 
+        if (animator)
+        {
+            var mv = body.position - lastPos; mv.y = 0;
+            animator.SetFloat("Speed", Time.deltaTime > 0 ? mv.magnitude / Time.deltaTime : 0f);
+        }
+        lastPos = body.position;
+
         attackTimer -= Time.deltaTime;
-        if (attackTimer <= 0 && stun <= 0)
+        if (attackTimer <= 0 && stun <= 0 && !charging)
         {
             attackTimer = attackInterval * Random.Range(0.8f, 1.2f);
             StartCoroutine(Attack());
@@ -157,6 +172,33 @@ public class Boss : Objective
     IEnumerator Attack()
     {
         if (attackSound) voice.PlayOneShot(attackSound);
+        if (kind == Kind.Stalker && chargeAttack)
+        {
+            // Roar (the warning), lock onto where Clara is, then charge in a straight line.
+            charging = true;
+            if (animator) animator.SetTrigger("Roar");
+            CameraShake.Add(0.35f);
+            for (float t = 0; t < 1.1f; t += Time.deltaTime) { if (Player) Face(Player.transform.position); yield return null; }
+            var dir = Player ? Player.transform.position - body.position : body.forward; dir.y = 0; dir = dir.normalized;
+            body.rotation = Quaternion.LookRotation(dir);
+            for (float t = 0; t < 1.3f; t += Time.deltaTime)
+            {
+                var next = body.position + dir * moveSpeed * 3.2f * Time.deltaTime;
+                var fc = next - arenaCenter; fc.y = 0;
+                if (fc.magnitude > arenaRadius) break;
+                body.position = next;
+                if (Player)
+                {
+                    var d = Player.transform.position - body.position; d.y = 0;
+                    bool big = PlayerSize && PlayerSize.Size == global::PlayerSize.Big;
+                    if (d.magnitude < contactRange * 1.1f && !big) { Hit(dir, 10f); break; }
+                }
+                yield return null;
+            }
+            stun = 0.8f; // winded after a charge: the moment to run for a tree
+            charging = false;
+            yield break;
+        }
         if (kind == Kind.Giant)
         {
             // Telegraphed slam: a ring that expands from the giant's feet. Jump over it.

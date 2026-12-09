@@ -506,6 +506,14 @@ public static class GameBuilder
 
     static StorySequence.Beat B(string who, string line, float s = 3.6f, Transform shot = null, Transform look = null, float push = 0.5f) => Beat(who, line, s, shot, look, push);
 
+    /// <summary>A beat framed live on a character (and on Clara too when she's the speaker).</summary>
+    static StorySequence.Beat On(Transform subject, string who, string line, float s = 3.6f, float bringWithin = 0f)
+    {
+        var b = Beat(who, line, s, null, null, 0.3f);
+        b.subject = subject; b.bringWithin = bringWithin;
+        return b;
+    }
+
     static Transform ShotAt(Room r, string name, Vector3 target, float dist, float height, float angle)
     {
         var dir = Quaternion.Euler(0, r.yaw + angle, 0) * Vector3.back;
@@ -733,10 +741,13 @@ public static class GameBuilder
             Prim(PrimitiveType.Cylinder, "Log", barrier, barrierPos + Vector3.up * (0.35f + i * 0.62f), new Vector3(0.6f, 3.5f, 0.6f), wood, true, new Vector3(0, r.yaw, 90));
         plate.door = barrier; plate.doorOffset = Vector3.down * 3.2f;
 
-        // Ripjaw, built from primitives (a stylized raptor).
+        // The jungle boss: a real animated dinosaur from the PBR Animated Dinosaurs pack if it's
+        // imported, else Ripjaw built from primitives (a stylized raptor).
         var arena = Ahead(r, 17f);
         var rip = Group("Ripjaw", r.root);
         rip.position = arena;
+        var dino = DinoKit.MakeDinosaur(rip, arena, r.yaw + 180f, out var dinoAnim, out var dinoName);
+        if (!dino) {
         var hide = Mat("Raptor_Hide", new Color(0.28f, 0.36f, 0.22f), 0.35f);
         var belly = Mat("Raptor_Belly", new Color(0.75f, 0.68f, 0.5f), 0.3f);
         var eyeM = Mat("Raptor_Eye", Color.black, 0.9f, 0, new Color(1f, 0.7f, 0.1f) * 3f);
@@ -748,12 +759,19 @@ public static class GameBuilder
         Prim(PrimitiveType.Capsule, "Tail", rip, arena + new Vector3(0, 1.5f, -1.8f), new Vector3(0.45f, 1.4f, 0.45f), hide, false, new Vector3(-75, 0, 0));
         foreach (var x in new[] { -0.35f, 0.35f }) Prim(PrimitiveType.Capsule, "Leg", rip, arena + new Vector3(x, 0.6f, -0.1f), new Vector3(0.35f, 0.65f, 0.35f), hide, false);
         rip.rotation = Quaternion.Euler(0, r.yaw + 180f, 0);
+        }
         var trees = Spread(r.open.Where(p => (p - arena).magnitude < 11f).ToList(), 4, arena, 3.5f)
             .Select((p, i) => AddNode(r, p, "DeadTree" + (i + 1), new Color(1f, 0.6f, 0.15f))).ToArray();
         var bc = rip.gameObject.AddComponent<Boss>();
         bc.kind = Boss.Kind.Stalker; bc.displayName = "RIPJAW"; bc.body = rip; bc.arenaCenter = arena; bc.arenaRadius = 9f; bc.moveSpeed = 3.6f; bc.attackInterval = 3.3f;
         bc.weakPoints = trees;
         bc.attackSound = Clip("Size_Blocked_Bonk"); bc.hurtSound = Clip("impactPlank_medium_000"); bc.defeatSound = Clip("impactSoft_heavy_004");
+        if (dino)
+        {
+            bc.displayName = dinoName; bc.animator = dinoAnim; bc.chargeAttack = true; bc.contactRange = 2.6f;
+            bc.attackSound = Clip("lowFrequency_explosion_000") ?? bc.attackSound;
+        }
+        var bossT = rip;
 
         AddEnergyCores(r, 4);
         AddTinies(r, 6, Ahead(r, 6f));
@@ -765,13 +783,13 @@ public static class GameBuilder
             B("", "The portal spits her out into heat, green and noise.", 3.6f, wide),
             B("Clara", "A jungle. And those little people again... they keep running from me.", 4f, onClara));
         r.director.objectives = new Objective[] { plate, bc };
-        r.director.objectiveHints = new[] { "That stone plate looks heavy. Grow with {Grow} and stand on it.", "Ripjaw can't be hurt directly. Grow and slam the 4 dead trees around it! It gets angrier with every one." };
+        r.director.objectiveHints = new[] { "That stone plate looks heavy. Grow with {Grow} and stand on it.", "It can't be hurt directly. When it roars, sidestep the charge! Grow and slam the 4 dead trees around it. It gets angrier with every one." };
         r.director.objectiveIntros = new[] {
             Story("PlateIntro", r.root, B("Clara", "Logs block the way, and there's a pressure plate. I'll need my full weight.", 3.6f, onPlate)),
-            Story("RipIntro", r.root, B("", "Something big steps out of the trees.", 2.6f, onRip), B("Clara", "Stay calm, Clara. It hunts by movement. Those dead trees could bring it down...", 4f, onClara)) };
+            Story("RipIntro", r.root, On(bossT, "", "The ground shakes. Something huge steps out of the trees.", 3f), On(bossT, "Clara", "Stay calm, Clara. When it roars, it charges. Dodge it... and those dead trees could bring it down.", 4.2f)) };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
-            B("", "Ripjaw collapses under the falling trees. In the amber of its den, Clara finds the Chrono-Amber.", 4.4f, onRip),
+            On(bossT, "", "The beast collapses under the falling trees. In the amber of its den, Clara finds the Chrono-Amber.", 4.4f),
             B("Clara", "Another core is missing from my belt. Who keeps taking them?", 3.4f, onClara),
             B("", "Every time she grows, the screen's edges stay a little darker.", 3.4f, wide));
         AddPortal(r, Near(r, arena + r.Fwd * 7f));
@@ -827,11 +845,14 @@ public static class GameBuilder
         r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Tag the little thief 4 times! Stay Normal or Small, he hides from Big you, and he gets faster each time." };
         r.director.objectiveIntros = new[] {
             Story("HoleIntro", r.root, B("Clara", "The release lever is through that hatch.", 3f, onHole)),
-            Story("ThiefIntro", r.root, B("", "The tiny thief in little overalls is clutching a stolen energy core.", 3.2f, onThief), B("Clara", "You! You've been stealing from me since the lab! Give it BACK!", 3.6f, onClara), B("", "It stops to look back at her, as if waiting.", 3f, onThief)) };
+            Story("ThiefIntro", r.root,
+                On(adam ? adam.transform : null, "", "A tiny figure in little overalls darts out of the shadows, clutching a stolen energy core.", 3.6f, 3.2f),
+                On(adam ? adam.transform : null, "Clara", "You! You've been stealing from me since the lab! Give it BACK!", 3.6f),
+                On(adam ? adam.transform : null, "", "He stops to look back at her, as if waiting... then bolts.", 3f)) };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
-            B("", "The Thief goes still. Something small and familiar drops from its hands.", 3.8f, onThief),
-            B("Clara", "Adam's toy robot. ...He was here.", 3.6f, onClara),
+            On(adam ? adam.transform : null, "", "The thief goes still. Something small and familiar drops from his hands.", 3.8f, 2.2f),
+            On(adam ? adam.transform : null, "Clara", "Adam's toy robot. ...Adam? Is that... you?", 3.6f),
             B("", "In the polished brass, her reflection moves a beat late, and a little too big.", 4f, onClara));
         AddPortal(r, Near(r, r.spawn + r.Fwd * 16f));
         Connect(r, "The Shadow is heading home... through the last portal.");

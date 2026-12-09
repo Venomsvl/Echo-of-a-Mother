@@ -376,3 +376,20 @@ For each room it:
   - The boy rigs and walks with his own face and clothes.
   - The thief stays at 0.10–0.16 m for the whole chase.
   - Clara's lines are framed on her face.
+
+## Step 25: A dinosaur boss for the jungle, and cutscenes that show who Clara is talking to
+
+- **Dinosaur boss (Room 2).**
+  - Imported the free "PBR Animated Dinosaurs" pack (Ferocious Industries, Asset Store 256019). Only the Pachycephalosaurus is committed; the Stegosaurus and Raptor stay local to keep the repo small.
+  - `DinoKit` (editor) places the dinosaur, converts its materials to URP, scales it to about 3.6 m, and builds `Dino_Boss.controller` from the pack's own clips: Idle, Walk, Run, Headbutt, Roar, HurtHigh, KnockedOut.
+  - It replaces the primitive Ripjaw and is named SKULLCRUSHER. If the pack is missing, the builder falls back to Ripjaw.
+  - New attack: it roars (the warning), locks onto Clara, then charges in a straight line. Sidestepping the charge avoids it. After a charge it is winded for a moment, which is the time to run for a dead tree.
+  - The Boss script drives the Animator: "Speed" from movement, plus Attack / Roar / Hurt / Die triggers. On the last tree it plays its knock-out animation instead of shrinking away.
+- **Cutscenes with someone to talk to.**
+  - Story beats can name a subject. Narration beats frame the subject (sized to how big it is). Clara's lines become a two-shot of her and the subject.
+  - Room 3: the thief is brought a few metres in front of Clara for the intro and the reveal, so she is visibly talking to him.
+  - Room 2: the dinosaur intro and outro frame the dinosaur itself, seen from Clara's side.
+  - Live shots push the camera's near clip out a little, so a fern or a pickup right at the lens no longer blocks the view.
+- **Tested in play mode:**
+  - The dinosaur roars, charges and animates; its health bar shows.
+  - The Room 3 intro shows the thief, then Clara and the thief together.
