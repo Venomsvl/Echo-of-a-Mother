@@ -105,3 +105,37 @@ InitTestScene*.unity*
 
 # Auto-generated scenes by play mode tests
 /[Aa]ssets/[Ii]nit[Tt]est[Ss]cene*.unity*
+
+# Asset Store packs: licensed per user, so not redistributed here.
+# Install them from your own Asset Store account (see Docs/AssetChecklist.md).
+/[Aa]ssets/AK Studio Art*
+/[Aa]ssets/BTM_Assets*
+/[Aa]ssets/BadDog*
+/[Aa]ssets/Barking_Dog*
+/[Aa]ssets/BattleRoyaleDuoPAPBR*
+/[Aa]ssets/Brick Project Studio*
+/[Aa]ssets/Cinematic Music Audio Sampler Vol 0*
+/[Aa]ssets/Cyberpunk Sci-Fi - Synthwave Exploration Music*
+/[Aa]ssets/Erbeilo3d_StylizePack_Demo*
+/[Aa]ssets/Essential UI SFX*
+/[Aa]ssets/Free Music Sampler*
+/[Aa]ssets/Hovl Studio*
+/[Aa]ssets/KeyBoard 3D Model*
+/[Aa]ssets/Keypad*
+/[Aa]ssets/Modular_SciFi_Pack*
+/[Aa]ssets/NekoLegends*
+/[Aa]ssets/Nicrom*
+/[Aa]ssets/Packages*
+/[Aa]ssets/Pekdata*
+/[Aa]ssets/Proxy Games*
+/[Aa]ssets/R3DWorks*
+/[Aa]ssets/Sat Productions*
+/[Aa]ssets/Sci-Fi Styled Modular Pack*
+/[Aa]ssets/ScifiOfficeLite*
+/[Aa]ssets/SilverShader*
+/[Aa]ssets/Unity Technologies*
+/[Aa]ssets/Vefects*
+/[Aa]ssets/[[]Free[]] Phone*
+
+# Editor scene-recovery backups
+/[Aa]ssets/_Recovery*

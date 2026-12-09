@@ -9,6 +9,15 @@ TagManager:
   - GrappleAnchor
   - Freezable
   - EnergyCore
+  - Door
+  - bullet
+  - NavAgent
+  - Emissive_Guardian
+  - Light1
+  - Light2
+  - Emissive_Inner
+  - Emissive_Outer
+  - Alter
   layers:
   - Default
   - TransparentFX
@@ -23,10 +32,10 @@ TagManager:
   - Interactable
   - SmallOnly
   - CameraIgnore
+  - Hidden
   - 
   - 
-  - 
-  - 
+  - Player
   - 
   - 
   - 

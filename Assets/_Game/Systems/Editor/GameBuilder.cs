@@ -1,0 +1,832 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using static BuildKit;
+
+/// <summary>
+/// Builds the whole game: character prefabs (Clara from Ch22, the Shadow, Tinies, Adam) and every
+/// scene in Game.Flow from the asset packs' environments, with puzzles, bosses, cutscenes and exits.
+/// Menu: Tools > Shrink & Grow > Build Game.
+/// </summary>
+public static class GameBuilder
+{
+    const string ClaraFbx = "Assets/_Game/Characters/Clara/Clara_Ch22.fbx";
+    const string CharDir = "Assets/_Game/Characters";
+
+    // ------------------------------------------------------------ environments (source scenes)
+    static readonly Vector3 Lobby = new Vector3(-12.5f, 1f, 0f);
+    public const string HomeSrc = "Assets/Brick Project Studio/Apartment Kit/Scenes/Scene_01.unity";
+    public const string Room1Src = "Assets/Sci-Fi Styled Modular Pack/Example scenes/outpost on desert.unity";
+    public static string Room2Src => Find("Main Demo Scene", "Assets", "Scene");
+    public const string Room3Src = "Assets/Unity Technologies/The Courtyard/Game/Scene/Courtyard.unity";
+    public const string Room4Src = "Assets/_Game/Scenes/Room04_Env.unity";
+
+    [MenuItem("Tools/Shrink & Grow/Build Game")]
+    public static string BuildAll()
+    {
+        var log = new List<string>();
+        Run(log, "Characters", BuildCharacters);
+        Run(log, "Home", BuildHome);
+        Run(log, "Title", BuildTitle);
+        Run(log, "Room01", BuildRoom1);
+        Run(log, "Room02", BuildRoom2);
+        Run(log, "Room03", BuildRoom3);
+        Run(log, "Room04", BuildRoom4);
+        Run(log, "Ending", BuildEnding);
+        SetBuildScenes();
+        AssetDatabase.SaveAssets();
+        return string.Join("\n", log);
+    }
+
+    public static string BuildOne(string step)
+    {
+        var log = new List<string>();
+        switch (step)
+        {
+            case "Characters": Run(log, step, BuildCharacters); break;
+            case "Home": Run(log, step, BuildHome); break;
+            case "Title": Run(log, step, BuildTitle); break;
+            case "Room01": Run(log, step, BuildRoom1); break;
+            case "Room02": Run(log, step, BuildRoom2); break;
+            case "Room03": Run(log, step, BuildRoom3); break;
+            case "Room04": Run(log, step, BuildRoom4); break;
+            case "Ending": Run(log, step, BuildEnding); break;
+        }
+        SetBuildScenes();
+        return string.Join("\n", log);
+    }
+
+    static void Run(List<string> log, string name, Func<string> f)
+    {
+        try { log.Add(name + ": " + f()); }
+        catch (Exception e) { log.Add(name + ": FAILED " + e.GetType().Name + " " + e.Message + "\n" + e.StackTrace.Split('\n').FirstOrDefault()); }
+    }
+
+    // ============================================================ characters
+    public static string BuildCharacters()
+    {
+        var controller = Load<RuntimeAnimatorController>("StarterAssetsThirdPerson");
+        // Clara: Ch22 as a humanoid.
+        var mi = (ModelImporter)AssetImporter.GetAtPath(ClaraFbx);
+        if (mi.animationType != ModelImporterAnimationType.Human)
+        {
+            mi.animationType = ModelImporterAnimationType.Human;
+            mi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel;
+            mi.SaveAndReimport();
+        }
+        var steps = Enumerable.Range(0, 5).Select(i => Clip("footstep_carpet_00" + i)).Where(c => c).ToArray();
+        var land = Clip("impactSoft_medium_000");
+
+        var clara = MakeHumanoid(AssetDatabase.LoadAssetAtPath<GameObject>(ClaraFbx), "ClaraHuman", 1.72f, controller, steps, land);
+        clara.AddComponent<ClaraLook>();
+        var claraPrefab = PrefabUtility.SaveAsPrefabAsset(clara, $"{CharDir}/ClaraHuman.prefab");
+        UnityEngine.Object.DestroyImmediate(clara);
+
+        var shadow = MakeHumanoid(AssetDatabase.LoadAssetAtPath<GameObject>(ClaraFbx), "ShadowHuman", 1.72f, controller, steps, land);
+        shadow.AddComponent<ClaraLook>().shadowVersion = true;
+        var anim = shadow.GetComponent<Animator>();
+        var head = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
+        var eyeMat = Mat("Shadow_Eyes", Color.black, 0.5f, 0f, new Color(0.7f, 0.4f, 1f) * 6f);
+        if (head)
+        {
+            foreach (var x in new[] { -0.032f, 0.032f })
+            {
+                var e = Prim(PrimitiveType.Sphere, "Eye", head, head.TransformPoint(new Vector3(x, 0.07f, 0.09f) / head.lossyScale.y * shadow.transform.lossyScale.y), Vector3.one * 0.022f, eyeMat, false);
+                e.transform.SetParent(head, true);
+            }
+            var l = PointLight(head, head.position + head.forward * 0.3f, new Color(0.6f, 0.35f, 1f), 2f, 2f);
+            l.transform.SetParent(head, true);
+        }
+        PrefabUtility.SaveAsPrefabAsset(shadow, $"{CharDir}/ShadowHuman.prefab");
+        UnityEngine.Object.DestroyImmediate(shadow);
+
+        // Tinies and Adam from Battle Royale Duo (polyart), driven by the same animator.
+        string br = "Assets/BattleRoyaleDuoPAPBR/Prefab/Character/";
+        foreach (var mesh in new[] { "Assets/BattleRoyaleDuoPAPBR/Mesh/DefaultCharacterMeshPolyart.fbx", "Assets/BattleRoyaleDuoPAPBR/Mesh/DefaultCharacterMeshPBR.fbx" })
+        {
+            var bi = AssetImporter.GetAtPath(mesh) as ModelImporter;
+            if (bi && bi.animationType != ModelImporterAnimationType.Human) { bi.animationType = ModelImporterAnimationType.Human; bi.avatarSetup = ModelImporterAvatarSetup.CreateFromThisModel; bi.SaveAndReimport(); }
+        }
+        var chatter = Clip("Tiny_Chatter");
+        int made = 0;
+        foreach (var (src, name, tint) in new[] {
+            ("DefaultFemalePolyart", "TinyA", new Color(0.55f, 0.85f, 1f)),
+            ("DefaultMalePolyart", "TinyB", new Color(1f, 0.85f, 0.55f)),
+            ("DefaultMalePolyart", "AdamKid", Color.white) })
+        {
+            var p = AssetDatabase.LoadAssetAtPath<GameObject>(br + src + ".prefab");
+            if (!p) continue;
+            var g = (GameObject)PrefabUtility.InstantiatePrefab(p);
+            PrefabUtility.UnpackPrefabInstance(g, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            g.name = name;
+            foreach (var w in g.GetComponentsInChildren<Transform>(true).Where(t => t.name.ToLower().Contains("rifle") || t.name.ToLower().Contains("pistol") || t.name.ToLower().Contains("weapon")).ToArray())
+                if (w) UnityEngine.Object.DestroyImmediate(w.gameObject);
+            var a = g.GetComponentInChildren<Animator>();
+            if (a) { a.runtimeAnimatorController = controller; a.applyRootMotion = false; }
+            var drv = (a ? a.gameObject : g).AddComponent<HumanoidAnimDriver>();
+            drv.footsteps = steps; drv.footstepVolume = 0.15f;
+            Normalize(g, name == "AdamKid" ? 1.25f : 1.7f);
+            if (name == "AdamKid") AddScarf(g);
+            else
+            {
+                foreach (var r in g.GetComponentsInChildren<Renderer>())
+                {
+                    var mpb = new MaterialPropertyBlock();
+                    mpb.SetColor("_BaseColor", tint);
+                    r.SetPropertyBlock(mpb);
+                }
+            }
+            PrefabUtility.SaveAsPrefabAsset(g, $"{CharDir}/{name}.prefab");
+            UnityEngine.Object.DestroyImmediate(g);
+            made++;
+        }
+
+        BuildPlayerPrefab(claraPrefab);
+        return $"Clara, Shadow, {made} Tiny/Adam prefabs, Player rebuilt (controller {(controller ? "ok" : "MISSING")})";
+    }
+
+    static GameObject MakeHumanoid(GameObject model, string name, float height, RuntimeAnimatorController controller, AudioClip[] steps, AudioClip land)
+    {
+        var g = (GameObject)PrefabUtility.InstantiatePrefab(model);
+        PrefabUtility.UnpackPrefabInstance(g, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+        g.name = name;
+        var a = g.GetComponent<Animator>(); if (!a) a = g.AddComponent<Animator>();
+        a.runtimeAnimatorController = controller;
+        a.applyRootMotion = false;
+        a.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+        var d = g.AddComponent<HumanoidAnimDriver>();
+        d.footsteps = steps; d.landSound = land;
+        Normalize(g, height);
+        foreach (var r in g.GetComponentsInChildren<SkinnedMeshRenderer>()) { r.updateWhenOffscreen = true; }
+        return g;
+    }
+
+    static void Normalize(GameObject g, float height)
+    {
+        var rs = g.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return;
+        var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
+        if (b.size.y > 0.01f) g.transform.localScale *= height / b.size.y;
+    }
+
+    static void AddScarf(GameObject g)
+    {
+        var a = g.GetComponentInChildren<Animator>();
+        var neck = a && a.isHuman ? (a.GetBoneTransform(HumanBodyBones.Neck) ?? a.GetBoneTransform(HumanBodyBones.UpperChest)) : null;
+        if (!neck) return;
+        var red = Mat("Adam_RedScarf", new Color(0.85f, 0.1f, 0.12f), 0.3f);
+        float s = g.transform.lossyScale.y;
+        var wrap = Prim(PrimitiveType.Cylinder, "RedScarf", neck, neck.position, new Vector3(0.16f, 0.035f, 0.15f) * s / 1f, red, false);
+        wrap.transform.SetParent(neck, true);
+        var tail = Prim(PrimitiveType.Cube, "ScarfTail", neck, neck.position - g.transform.forward * 0.08f * s + Vector3.down * 0.08f * s, new Vector3(0.05f, 0.16f, 0.015f) * s, red, false, new Vector3(15, g.transform.eulerAngles.y, 0));
+        tail.transform.SetParent(neck, true);
+    }
+
+    static void BuildPlayerPrefab(GameObject claraPrefab)
+    {
+        var player = new GameObject("Player");
+        player.layer = LayerMask.NameToLayer("Player");
+        var cc = player.AddComponent<CharacterController>();
+        cc.height = 1.72f; cc.radius = 0.28f; cc.center = new Vector3(0, 0.88f, 0);
+        cc.stepOffset = 0.35f; cc.skinWidth = 0.03f; cc.slopeLimit = 50f;
+        var sd = player.AddComponent<SizeDevice>();
+        player.AddComponent<SizeFeedback>();
+        var pc = player.AddComponent<PlayerController>();
+        pc.small = new PlayerController.SizeTuning { walkSpeed = 1.6f, sprintSpeed = 2.8f, jumpHeight = 0.5f, gravity = -14f };
+        pc.normal = new PlayerController.SizeTuning { walkSpeed = 3.2f, sprintSpeed = 6f, jumpHeight = 1.3f, gravity = -22f };
+        pc.big = new PlayerController.SizeTuning { walkSpeed = 5f, sprintSpeed = 8f, jumpHeight = 3.4f, gravity = -30f };
+        sd.shrinkSound = Clip("Size_Shrink_Zwip");
+        sd.growSound = Clip("Size_Grow_Whomp");
+        sd.bonkSound = Clip("Size_Blocked_Bonk");
+        sd.noEnergySound = Clip("Size_NoEnergy");
+        pc.bigLandingSound = Clip("impactSoft_heavy_000");
+        pc.jumpSound = Clip("footstep_carpet_000");
+        var model = (GameObject)PrefabUtility.InstantiatePrefab(claraPrefab);
+        model.transform.SetParent(player.transform, false);
+        var fx = player.AddComponent<SizeChangeFX>();
+        fx.ghostMaterial = AssetDatabase.LoadAssetAtPath<Material>("Assets/SilverShader/Ghost Shader/Example Material/Ghost Shader without texture.mat");
+        fx.burstEffect = AssetDatabase.LoadAssetAtPath<GameObject>(Find("Sparks explode blue", "Assets", "Prefab") ?? "");
+        var glow = new GameObject("Glow");
+        glow.transform.SetParent(player.transform, false);
+        glow.transform.localPosition = new Vector3(0, 2.2f, -1f);
+        var l = glow.AddComponent<Light>();
+        l.type = LightType.Point; l.color = new Color(1f, 0.9f, 0.8f); l.intensity = 0.8f; l.range = 4f; l.shadows = LightShadows.None;
+        glow.AddComponent<ScaleLightWithSize>();
+        SetLayer(player, LayerMask.NameToLayer("Player"));
+        PrefabUtility.SaveAsPrefabAsset(player, "Assets/_Game/Prefabs/Player.prefab");
+        UnityEngine.Object.DestroyImmediate(player);
+    }
+
+    static void SetLayer(GameObject go, int layer) { go.layer = layer; foreach (Transform c in go.transform) SetLayer(c.gameObject, layer); }
+
+    // ============================================================ shared room pieces
+    class Room
+    {
+        public Transform root;
+        public GameObject player;
+        public Camera cam;
+        public Vector3 spawn;
+        public float yaw;
+        public List<Vector3> open = new List<Vector3>();
+        public RoomDirector director;
+        public Vector3 Fwd => Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+        public Vector3 Right => Quaternion.Euler(0, yaw, 0) * Vector3.right;
+    }
+
+    static Room Begin(string src, string name, float searchRadius = 22f, Vector3? spawnOverride = null, float? yawOverride = null, bool deviceEnabled = true)
+    {
+        FromEnvironment(src, name);
+        var demoSpawn = StripDemo(out float yaw);
+        AddColliders();
+        var r = new Room { root = Group("_Gameplay") };
+        var b = WorldBounds();
+        Vector3 guess = spawnOverride ?? demoSpawn ?? b.center;
+        if (!Ground(guess, out var g, 1.2f, 60f) && !Ground(new Vector3(guess.x, b.max.y + 5, guess.z), out g, 0f, 200f)) g = guess;
+        r.spawn = g;
+        r.yaw = yawOverride ?? yaw;
+        r.open = OpenPoints(g, searchRadius, 1.5f, 2.6f, 0.45f, 1.2f);
+        r.player = AddPlayer(g, r.yaw, out r.cam);
+        if (!deviceEnabled) r.player.GetComponent<SizeDevice>().Locked = true;
+        r.director = r.root.gameObject.AddComponent<RoomDirector>();
+        return r;
+    }
+
+    static Vector3 Near(Room r, Vector3 want)
+    {
+        if (r.open.Count == 0) return Ground(want, out var g) ? g : want;
+        return r.open.OrderBy(p => (p - want).sqrMagnitude).First();
+    }
+
+    static Vector3 Ahead(Room r, float dist, float side = 0f) => Near(r, r.spawn + r.Fwd * dist + r.Right * side);
+
+    static ExitPortal AddPortal(Room r, Vector3 pos)
+    {
+        var portal = Group("ExitPortal", r.root);
+        portal.position = pos;
+        var fx = Spawn(Find("Portal blue", "Assets", "Prefab") ?? "", portal, pos + Vector3.up * 1.2f, 0, 1.6f);
+        if (!fx)
+        {
+            var ring = Prim(PrimitiveType.Cylinder, "Ring", portal, pos + Vector3.up * 1.3f, new Vector3(2.2f, 0.05f, 2.2f), Mat("Portal_Glow", Color.black, 0.5f, 0, new Color(0.3f, 0.8f, 1f) * 4f), false, new Vector3(90, r.yaw, 0));
+        }
+        PointLight(portal, pos + Vector3.up * 1.4f, new Color(0.4f, 0.8f, 1f), 4f, 8f);
+        var ep = portal.gameObject.AddComponent<ExitPortal>();
+        ep.whoosh = Clip("Portal_Whoosh");
+        r.director.exit = ep;
+        return ep;
+    }
+
+    static void AddEnergyCores(Room r, int count)
+    {
+        var gem = Find("4SideDiamond", "Assets", "Prefab");
+        var picks = Spread(r.open, count, r.spawn, 5f);
+        var glow = Mat("Core_Glow", new Color(0.3f, 0.9f, 1f), 0.9f, 0f, new Color(0.2f, 0.8f, 1f) * 3f);
+        foreach (var p in picks)
+        {
+            GameObject g = gem != null ? Spawn(gem, r.root, p + Vector3.up * 0.8f, 0, 1f) : Prim(PrimitiveType.Sphere, "Core", r.root, p + Vector3.up * 0.8f, Vector3.one * 0.3f, glow, false);
+            if (!g) continue;
+            g.name = "EnergyCore";
+            Normalize(g, 0.45f);
+            foreach (var rend in g.GetComponentsInChildren<Renderer>()) rend.sharedMaterial = glow;
+            foreach (var c in g.GetComponentsInChildren<Collider>()) UnityEngine.Object.DestroyImmediate(c);
+            foreach (var an in g.GetComponentsInChildren<Animator>()) UnityEngine.Object.DestroyImmediate(an);
+            g.AddComponent<EnergyCore>().pickupSound = Clip("Energy_Pickup");
+            PointLight(g.transform, g.transform.position, new Color(0.3f, 0.9f, 1f), 1.5f, 2.5f).transform.SetParent(g.transform, true);
+        }
+    }
+
+    static void AddTinies(Room r, int count, Vector3 around)
+    {
+        var a = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharDir}/TinyA.prefab");
+        var b = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharDir}/TinyB.prefab");
+        if (!a && !b) return;
+        var pts = r.open.Where(p => (p - around).magnitude < 9f && (p - r.spawn).magnitude > 3f).OrderBy(_ => UnityEngine.Random.value).Take(count).ToList();
+        var chatter = Clip("Tiny_Chatter");
+        int i = 0;
+        foreach (var p in pts)
+        {
+            var prefab = (i++ % 2 == 0 ? a : b) ?? a ?? b;
+            var t = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            t.transform.SetParent(r.root, true);
+            t.transform.position = p;
+            t.transform.rotation = Quaternion.Euler(0, UnityEngine.Random.Range(0, 360), 0);
+            t.transform.localScale = prefab.transform.localScale * 0.17f;
+            var tiny = t.AddComponent<Tiny>();
+            tiny.chatter = chatter;
+            SetLayer(t, LayerMask.NameToLayer("Tiny"));
+        }
+    }
+
+    static SmashNode AddNode(Room r, Vector3 pos, string name, Color color)
+    {
+        var root = Group(name, r.root);
+        root.position = pos;
+        var pad = Prim(PrimitiveType.Cylinder, "Pad", root, pos + Vector3.up * 0.05f, new Vector3(2.4f, 0.05f, 2.4f), Mat("Node_Pad", new Color(0.1f, 0.1f, 0.12f), 0.6f, 0.5f, color * 0.6f));
+        var visual = Group("Visual", root);
+        visual.position = pos + Vector3.up * 1.0f;
+        var gemPath = Find("HeartGem", "Assets", "Prefab") ?? Find("Diamondo", "Assets", "Prefab");
+        var crystal = gemPath != null ? Spawn(gemPath, visual, visual.position, 0, 1f) : null;
+        var glow = Mat("Node_Glow_" + ColorUtility.ToHtmlStringRGB(color), color, 0.9f, 0f, color * 4f);
+        if (crystal)
+        {
+            Normalize(crystal, 0.9f);
+            foreach (var rend in crystal.GetComponentsInChildren<Renderer>()) rend.sharedMaterial = glow;
+            foreach (var c in crystal.GetComponentsInChildren<Collider>()) UnityEngine.Object.DestroyImmediate(c);
+            foreach (var an in crystal.GetComponentsInChildren<Animator>()) UnityEngine.Object.DestroyImmediate(an);
+        }
+        else Prim(PrimitiveType.Sphere, "Crystal", visual, visual.position, Vector3.one * 0.7f, glow, false);
+        var auraPath = Find("Crystal effect red", "Assets", "Prefab");
+        if (auraPath != null) Spawn(auraPath, visual, pos, 0, 1f);
+        PointLight(visual, visual.position, color, 3f, 5f).transform.SetParent(visual, true);
+        var node = root.gameObject.AddComponent<SmashNode>();
+        node.visual = visual.gameObject;
+        node.breakEffect = AssetDatabase.LoadAssetAtPath<GameObject>(Find("Red energy explosion", "Assets", "Prefab") ?? "");
+        node.smashSound = Clip("impactPlate_heavy_000") ?? Clip("impactSoft_heavy_000");
+        return node;
+    }
+
+    static SizeZone AddZone(Room r, Vector3 pos, string name, SizeZone.Need need, Vector3 size, float hold = 0f)
+    {
+        var z = Group(name, r.root);
+        z.position = pos;
+        z.rotation = Quaternion.Euler(0, r.yaw, 0);
+        var zone = z.gameObject.AddComponent<SizeZone>();
+        zone.requiredSize = need; zone.size = size; zone.holdSeconds = hold;
+        zone.sound = Clip("Energy_Pickup");
+        return zone;
+    }
+
+    /// <summary>A low hatch Clara can only enter when Small, with a glowing switch inside.</summary>
+    static SizeZone AddVent(Room r, Vector3 pos, Material shell)
+    {
+        var root = Group("Vent", r.root);
+        root.position = pos;
+        root.rotation = Quaternion.Euler(0, r.yaw + 180f, 0);
+        Vector3 L(float x, float y, float z) => root.TransformPoint(new Vector3(x, y, z));
+        var rot = root.eulerAngles;
+        Prim(PrimitiveType.Cube, "Roof", root, L(0, 1.75f, 0), new Vector3(2.4f, 0.1f, 2.4f), shell, true, rot);
+        Prim(PrimitiveType.Cube, "Back", root, L(0, 0.85f, -1.15f), new Vector3(2.4f, 1.8f, 0.1f), shell, true, rot);
+        Prim(PrimitiveType.Cube, "SideL", root, L(-1.15f, 0.85f, 0), new Vector3(0.1f, 1.8f, 2.4f), shell, true, rot);
+        Prim(PrimitiveType.Cube, "SideR", root, L(1.15f, 0.85f, 0), new Vector3(0.1f, 1.8f, 2.4f), shell, true, rot);
+        Prim(PrimitiveType.Cube, "FrontTop", root, L(0, 1.1f, 1.15f), new Vector3(2.4f, 1.3f, 0.1f), shell, true, rot);
+        var grille = Mat("Vent_Grille", new Color(0.2f, 0.22f, 0.25f), 0.7f, 0.8f, new Color(1f, 0.5f, 0.1f) * 0.6f);
+        Prim(PrimitiveType.Cube, "Lip", root, L(0, 0.47f, 1.2f), new Vector3(2.4f, 0.04f, 0.04f), grille, false, rot);
+        var sw = Prim(PrimitiveType.Cube, "Switch", root, L(0, 0.15f, -0.9f), new Vector3(0.3f, 0.3f, 0.1f), Mat("Switch_Glow", Color.black, 0.5f, 0f, new Color(1f, 0.5f, 0.1f) * 3f), false, rot);
+        PointLight(root, L(0, 0.3f, -0.6f), new Color(1f, 0.55f, 0.2f), 2f, 2.5f);
+        var zone = AddZone(r, L(0, 0, -0.5f), "VentSwitch", SizeZone.Need.Small, new Vector3(2f, 1f, 1.2f));
+        zone.transform.rotation = root.rotation;
+        zone.indicator = sw.GetComponent<Renderer>();
+        return zone;
+    }
+
+    static StorySequence.Beat B(string who, string line, float s = 3.6f, Transform shot = null, Transform look = null, float push = 0.5f) => Beat(who, line, s, shot, look, push);
+
+    static Transform ShotAt(Room r, string name, Vector3 target, float dist, float height, float angle)
+    {
+        var dir = Quaternion.Euler(0, r.yaw + angle, 0) * Vector3.back;
+        return Shot(name, r.root, target + dir * dist + Vector3.up * height, target + Vector3.up * 1.2f);
+    }
+
+    static GameObject AddCharacter(Room r, string prefab, Vector3 pos, float yaw, float scale = 1f)
+    {
+        var p = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharDir}/{prefab}.prefab");
+        if (!p) return null;
+        var g = (GameObject)PrefabUtility.InstantiatePrefab(p);
+        g.transform.SetParent(r.root, true);
+        g.transform.SetPositionAndRotation(pos, Quaternion.Euler(0, yaw, 0));
+        g.transform.localScale = p.transform.localScale * scale;
+        return g;
+    }
+
+    static string Done(Room r, string name)
+    {
+        Save();
+        return $"{name} built: {r.open.Count} open points, spawn {r.spawn}";
+    }
+
+    // ============================================================ HOME (opening)
+    public static string BuildHome()
+    {
+        var r = Begin(HomeSrc, "Home", 7f, new Vector3(-12.5f, 1f, 0f), 90f, false);
+        EnsureLighting(new Color(0.45f, 0.5f, 0.65f), new Color(0.35f, 0.33f, 0.38f), new Color(0.18f, 0.16f, 0.16f), 0.6f, new Color(0.6f, 0.7f, 1f));
+        AddLookVolume("Home", 0.5f, -0.4f, new Color(0.85f, 0.88f, 1f), 0.3f);
+        r.director.roomTitle = "Echo of a Mother";
+        r.director.roomSubtitle = "Home. The night it began.";
+        r.director.music = Clip("Music_Room4_Fort_Lullaby");
+        r.director.musicVolume = 0.35f;
+
+        var adamPos = Ahead(r, 3f, 1.5f);
+        var adam = AddCharacter(r, "AdamKid", adamPos, r.yaw + 180f);
+        var devicePos = Ahead(r, 6f, -2f);
+        var device = Group("SizeDevice", r.root);
+        device.position = devicePos + Vector3.up * 0.9f;
+        Prim(PrimitiveType.Cube, "Case", device, device.position, new Vector3(0.3f, 0.2f, 0.2f), Mat("Device_Case", new Color(0.75f, 0.78f, 0.85f), 0.8f, 0.8f), false);
+        Prim(PrimitiveType.Sphere, "Core", device, device.position + Vector3.up * 0.12f, Vector3.one * 0.14f, Mat("Device_Core", Color.black, 0.9f, 0f, new Color(0.3f, 0.9f, 1f) * 5f), false);
+        PointLight(device, device.position + Vector3.up * 0.3f, new Color(0.3f, 0.9f, 1f), 2.5f, 3f);
+        var shadowPos = Ahead(r, 5f, 2.5f);
+        var shadow = AddCharacter(r, "ShadowHuman", shadowPos, r.yaw + 180f, 1.6f);
+        if (shadow) shadow.SetActive(false);
+
+        var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 2f, 6f, 2.6f, 25f);
+        var onAdam = ShotAt(r, "Shot_Adam", adamPos, 1.8f, 1.55f, 180f + 20f);
+        var onClara = ShotAt(r, "Shot_Clara", r.spawn, 1.8f, 1.55f, -160f);
+        var onShadow = ShotAt(r, "Shot_Shadow", shadowPos, 6f, 0.5f, 200f);
+
+        var intro = Story("Intro", r.root,
+            B("", "Dr. Clara Wren. Inventor. Mother. Always five minutes from finishing something.", 4.5f, wide),
+            B("Adam", "Mom! Mom, look, I finished my robot! Will you watch it walk?", 3.8f, onAdam),
+            B("Clara", "In five minutes, sweetheart. I'm so close to getting the device to work.", 3.8f, onClara),
+            B("Adam", "...You always say five minutes.", 3f, onAdam));
+        var after = Story("TheShadow", r.root,
+            B("", "The lights flicker.", 2.2f, wide),
+            B("Adam", "Mom...? MOM!", 2.2f, onShadow),
+            B("", "A giant shadow lifts Adam and steps through a tear in the air.", 3.5f, onShadow),
+            B("Clara", "ADAM! No, no, no... The device. If I can follow it...", 3.8f, onClara));
+        after.beats[0].onBeat = new UnityEngine.Events.UnityEvent();
+        if (shadow) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(after.beats[0].onBeat, shadow.SetActive, true);
+        if (adam) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(after.beats[3].onBeat ??= new UnityEngine.Events.UnityEvent(), adam.SetActive, false);
+        if (shadow) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(after.beats[3].onBeat, shadow.SetActive, false);
+        r.director.intro = intro;
+
+        var grab = AddZone(r, devicePos, "GrabDevice", SizeZone.Need.Any, new Vector3(1.6f, 2f, 1.6f));
+        var watch = AddZone(r, adamPos, "WatchRobot", SizeZone.Need.Any, new Vector3(1.8f, 2f, 1.8f));
+        r.director.objectives = new Objective[] { watch, grab };
+        r.director.objectiveHints = new[] { "Go to Adam.", "Grab the size device from your workbench." };
+        r.director.objectiveIntros = new StorySequence[] { null, after };
+        var outro = Story("Outro", r.root,
+            B("Clara", "Shrink. Grow. Whatever it takes. I'm coming, Adam.", 3.5f, onClara));
+        r.director.outro = outro;
+        UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(r.director.onRoomComplete, device.gameObject.SetActive, false);
+        AddPortal(r, shadowPos);
+        return Done(r, "Home");
+    }
+
+    // ============================================================ TITLE
+    public static string BuildTitle()
+    {
+        FromEnvironment(HomeSrc, "Title");
+        StripDemo(out float yaw);
+        EnsureLighting(new Color(0.5f, 0.5f, 0.65f), new Color(0.35f, 0.33f, 0.4f), new Color(0.18f, 0.16f, 0.18f), 0.7f, new Color(0.7f, 0.75f, 1f));
+        AddLookVolume("Title", 0.8f, 0.3f, new Color(0.9f, 0.85f, 1f), 0.35f);
+        var b = WorldBounds();
+        Ground(Lobby, out var center, 0.5f, 5f);
+        var camGo = new GameObject("Main Camera");
+        camGo.tag = "MainCamera";
+        var cam = camGo.AddComponent<Camera>();
+        cam.fieldOfView = 50f;
+        camGo.AddComponent<AudioListener>();
+        camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing = true;
+        var pivot = Group("CameraPivot");
+        pivot.position = center + Vector3.up * 1.2f;
+        var arm = Group("Arm", pivot);
+        arm.position = pivot.position + new Vector3(0, 0.6f, -Mathf.Min(4.5f, b.extents.magnitude * 0.25f));
+        arm.LookAt(pivot.position);
+        camGo.transform.SetPositionAndRotation(arm.position, arm.rotation);
+        var clara = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharDir}/ClaraHuman.prefab");
+        var preview = (GameObject)PrefabUtility.InstantiatePrefab(clara);
+        preview.transform.position = center;
+        var shot = Shot("CustomizeShot", null, center + new Vector3(-0.9f, 1.3f, 2.4f), center + new Vector3(-0.6f, 1.0f, 0));
+        PointLight(preview.transform, center + new Vector3(0.6f, 2f, 1.5f), new Color(1f, 0.9f, 0.8f), 3f, 6f);
+        var ts = new GameObject("TitleScreen").AddComponent<TitleScreen>();
+        ts.music = Clip("Music_Title_Piano");
+        ts.cameraPivot = pivot;
+        ts.customizeShot = shot;
+        ts.claraPreview = preview.transform;
+        ts.moveSound = Clip("click_001") ?? Clip("Interface_Click");
+        ts.submitSound = Clip("confirmation_001") ?? Clip("select_001");
+        Save();
+        return "Title built";
+    }
+
+    // ============================================================ ROOM 1: the future lab (Warden-7)
+    public static string BuildRoom1()
+    {
+        var r = Begin(Room1Src, "Room01", 24f);
+        EnsureLighting(new Color(0.55f, 0.62f, 0.75f), new Color(0.38f, 0.42f, 0.5f), new Color(0.18f, 0.18f, 0.2f), 1.0f, new Color(0.85f, 0.9f, 1f));
+        AddLookVolume("Room01", 0.9f, 0.35f, new Color(0.9f, 0.95f, 1f), 0.25f);
+        r.director.roomTitle = "Room 1: The Future Lab";
+        r.director.roomSubtitle = "Year 2149. Something here remembers you.";
+        r.director.music = Load<AudioClip>("Exploration", "Assets") ?? Clip("Music_Room1_Lab_Synth");
+        r.director.musicVolume = 0.45f;
+
+        var shell = Mat("Lab_Shell", new Color(0.55f, 0.6f, 0.68f), 0.7f, 0.6f);
+        var ventPos = Ahead(r, 6f, 3f);
+        var vent = AddVent(r, ventPos, shell);
+        var arena = Ahead(r, 14f);
+        var nodes = Spread(r.open.Where(p => (p - arena).magnitude < 12f).ToList(), 3, ventPos, 4f)
+            .Select((p, i) => AddNode(r, p, "FloorNode" + (i + 1), new Color(1f, 0.25f, 0.35f))).ToArray();
+
+        // Warden-7: the High-Poly Drone if it downloaded, else a built drone.
+        var boss = Group("Warden-7", r.root);
+        boss.position = arena + Vector3.up * 5f;
+        var dronePath = Find("Drone", "Assets/R3DWorks", "Prefab") ?? Find("Drone", "Assets/AK Studio Art", "Prefab");
+        var drone = dronePath != null ? Spawn(dronePath, boss, boss.position, 0, 1f) : null;
+        if (drone) Normalize(drone, 1.6f);
+        else
+        {
+            var metal = Mat("Drone_Metal", new Color(0.25f, 0.27f, 0.3f), 0.8f, 0.9f);
+            var eye = Mat("Drone_Eye", Color.black, 0.9f, 0f, new Color(1f, 0.2f, 0.3f) * 5f);
+            Prim(PrimitiveType.Sphere, "Body", boss, boss.position, new Vector3(1.4f, 0.9f, 1.4f), metal, false);
+            Prim(PrimitiveType.Sphere, "Eye", boss, boss.position + Vector3.forward * 0.62f, Vector3.one * 0.35f, eye, false);
+            foreach (var x in new[] { -1, 1 })
+                Prim(PrimitiveType.Cylinder, "Rotor", boss, boss.position + new Vector3(x * 1.1f, 0.3f, 0), new Vector3(1.1f, 0.03f, 1.1f), metal, false);
+        }
+        PointLight(boss, boss.position + Vector3.down * 0.8f, new Color(1f, 0.3f, 0.35f), 4f, 10f).transform.SetParent(boss, true);
+        var bc = boss.gameObject.AddComponent<Boss>();
+        bc.kind = Boss.Kind.Drone; bc.displayName = "WARDEN-7"; bc.body = boss; bc.arenaCenter = arena; bc.arenaRadius = 12f; bc.hoverHeight = 5f;
+        bc.weakPoints = nodes; bc.attackInterval = 3.2f; bc.moveSpeed = 4f;
+        bc.attackSound = Clip("laserLarge_000") ?? Clip("laserSmall_000");
+        bc.hurtSound = Clip("explosionCrunch_000"); bc.defeatSound = Clip("lowFrequency_explosion_000");
+        bc.defeatEffect = AssetDatabase.LoadAssetAtPath<GameObject>(Find("Explosion", "Assets/Hovl Studio", "Prefab") ?? "");
+
+        AddEnergyCores(r, 4);
+        AddTinies(r, 5, Ahead(r, 8f));
+        var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 180f + 20f);
+        var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 6f, 12f, 5f, 15f);
+        var onBoss = Shot("Shot_Boss", r.root, arena - r.Fwd * 9f + Vector3.up * 2.5f, boss.position);
+        var onVent = ShotAt(r, "Shot_Vent", ventPos, 3.5f, 0.8f, 160f);
+        r.director.intro = Story("Intro", r.root,
+            B("", "The shadow's trail ends in a city that hasn't happened yet.", 4f, wide),
+            B("Clara", "Where... when am I? Adam? ADAM!", 3.2f, onClara),
+            B("Clara", "The device is still warm. Small, normal, big. Let's see what it can really do.", 4f, onClara));
+        var bossIntro = Story("BossIntro", r.root,
+            B("WARDEN-7", "UNREGISTERED LIFEFORM. SIZE: IRREGULAR. INITIATING CORRECTION.", 3.6f, onBoss),
+            B("Clara", "Its power runs through those floor nodes. If I were big enough to smash them...", 4f, onClara));
+        r.director.objectives = new Objective[] { vent, bc };
+        r.director.objectiveHints = new[] { "The door controls are inside that low vent. Shrink with {Shrink} to crawl in.", "Grow with {Grow}, jump ({Jump}) and land on the 3 glowing floor nodes!" };
+        r.director.objectiveIntros = new[] { Story("VentIntro", r.root, B("Clara", "A maintenance vent. Far too small for me... for now.", 3.2f, onVent)), bossIntro };
+        r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
+        r.director.outro = Story("Outro", r.root,
+            B("", "Warden-7 crashes. From its wreck, Clara builds the Grapple Glove.", 4f, onBoss),
+            B("", "For a second, something tiny in a red scarf darts past... and is gone.", 3.8f, wide),
+            B("Clara", "...Adam had a scarf just like that.", 3.2f, onClara));
+        AddPortal(r, Near(r, arena + r.Fwd * 8f));
+        return Done(r, "Room01");
+    }
+
+    // ============================================================ ROOM 2: the jungle (Ripjaw)
+    public static string BuildRoom2()
+    {
+        var r = Begin(Room2Src, "Room02", 22f);
+        EnsureLighting(new Color(0.7f, 0.78f, 0.85f), new Color(0.5f, 0.55f, 0.45f), new Color(0.25f, 0.22f, 0.18f));
+        AddLookVolume("Room02", 0.6f, 0.1f, new Color(1f, 0.97f, 0.9f), 0.25f);
+        r.director.roomTitle = "Room 2: The Jungle";
+        r.director.roomSubtitle = "Sixty-six million years ago. Something is hunting.";
+        r.director.music = Clip("Music_Room2_Jungle_Drums");
+        r.director.musicVolume = 0.5f;
+
+        // Stone plate that only Big Clara is heavy enough to press: it drops a log barrier.
+        var platePos = Ahead(r, 7f, -2f);
+        var stone = Mat("Jungle_Stone", new Color(0.45f, 0.43f, 0.4f), 0.2f);
+        Prim(PrimitiveType.Cylinder, "PressurePlate", r.root, platePos + Vector3.up * 0.06f, new Vector3(3f, 0.12f, 3f), Mat("Plate_Glow", new Color(0.4f, 0.38f, 0.33f), 0.2f, 0f, new Color(1f, 0.6f, 0.2f) * 0.6f));
+        var plate = AddZone(r, platePos, "BigPlate", SizeZone.Need.Big, new Vector3(3.2f, 6f, 3.2f), 0.6f);
+        var barrierPos = Ahead(r, 11f);
+        var barrier = Group("LogBarrier", r.root);
+        barrier.position = barrierPos;
+        var wood = Mat("Jungle_Log", new Color(0.36f, 0.24f, 0.15f), 0.2f);
+        for (int i = 0; i < 4; i++)
+            Prim(PrimitiveType.Cylinder, "Log", barrier, barrierPos + Vector3.up * (0.35f + i * 0.62f), new Vector3(0.6f, 3.5f, 0.6f), wood, true, new Vector3(0, r.yaw, 90));
+        plate.door = barrier; plate.doorOffset = Vector3.down * 3.2f;
+
+        // Ripjaw, built from primitives (a stylized raptor).
+        var arena = Ahead(r, 17f);
+        var rip = Group("Ripjaw", r.root);
+        rip.position = arena;
+        var hide = Mat("Raptor_Hide", new Color(0.28f, 0.36f, 0.22f), 0.35f);
+        var belly = Mat("Raptor_Belly", new Color(0.75f, 0.68f, 0.5f), 0.3f);
+        var eyeM = Mat("Raptor_Eye", Color.black, 0.9f, 0, new Color(1f, 0.7f, 0.1f) * 3f);
+        Prim(PrimitiveType.Capsule, "Body", rip, arena + new Vector3(0, 1.4f, 0), new Vector3(1f, 1.3f, 1f), hide, false, new Vector3(80, 0, 0));
+        Prim(PrimitiveType.Capsule, "Neck", rip, arena + new Vector3(0, 2.1f, 1.1f), new Vector3(0.45f, 0.7f, 0.45f), hide, false, new Vector3(35, 0, 0));
+        Prim(PrimitiveType.Capsule, "Head", rip, arena + new Vector3(0, 2.6f, 1.7f), new Vector3(0.5f, 0.55f, 0.5f), hide, false, new Vector3(80, 0, 0));
+        Prim(PrimitiveType.Cube, "Jaw", rip, arena + new Vector3(0, 2.4f, 1.95f), new Vector3(0.35f, 0.12f, 0.6f), belly, false);
+        foreach (var x in new[] { -0.18f, 0.18f }) Prim(PrimitiveType.Sphere, "Eye", rip, arena + new Vector3(x, 2.75f, 1.85f), Vector3.one * 0.12f, eyeM, false);
+        Prim(PrimitiveType.Capsule, "Tail", rip, arena + new Vector3(0, 1.5f, -1.8f), new Vector3(0.45f, 1.4f, 0.45f), hide, false, new Vector3(-75, 0, 0));
+        foreach (var x in new[] { -0.35f, 0.35f }) Prim(PrimitiveType.Capsule, "Leg", rip, arena + new Vector3(x, 0.6f, -0.1f), new Vector3(0.35f, 0.65f, 0.35f), hide, false);
+        rip.rotation = Quaternion.Euler(0, r.yaw + 180f, 0);
+        var trees = Spread(r.open.Where(p => (p - arena).magnitude < 11f).ToList(), 3, arena, 4f)
+            .Select((p, i) => AddNode(r, p, "DeadTree" + (i + 1), new Color(1f, 0.6f, 0.15f))).ToArray();
+        var bc = rip.gameObject.AddComponent<Boss>();
+        bc.kind = Boss.Kind.Stalker; bc.displayName = "RIPJAW"; bc.body = rip; bc.arenaCenter = arena; bc.arenaRadius = 12f; bc.moveSpeed = 3.2f; bc.attackInterval = 4f;
+        bc.weakPoints = trees;
+        bc.attackSound = Clip("Size_Blocked_Bonk"); bc.hurtSound = Clip("impactPlank_medium_000"); bc.defeatSound = Clip("impactSoft_heavy_004");
+
+        AddEnergyCores(r, 4);
+        AddTinies(r, 6, Ahead(r, 6f));
+        var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 5f, 10f, 4f, 30f);
+        var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 200f);
+        var onRip = Shot("Shot_Ripjaw", r.root, arena - r.Fwd * 7f + Vector3.up * 1.6f, arena + Vector3.up * 1.8f);
+        var onPlate = ShotAt(r, "Shot_Plate", platePos, 5f, 2f, 150f);
+        r.director.intro = Story("Intro", r.root,
+            B("", "The portal spits her out into heat, green and noise.", 3.6f, wide),
+            B("Clara", "A jungle. And those little people again... they keep running from me.", 4f, onClara));
+        r.director.objectives = new Objective[] { plate, bc };
+        r.director.objectiveHints = new[] { "That stone plate looks heavy. Grow with {Grow} and stand on it.", "Ripjaw can't be hurt directly. Grow and slam the 3 dead trees around it!" };
+        r.director.objectiveIntros = new[] {
+            Story("PlateIntro", r.root, B("Clara", "Logs block the way, and there's a pressure plate. I'll need my full weight.", 3.6f, onPlate)),
+            Story("RipIntro", r.root, B("", "Something big steps out of the trees.", 2.6f, onRip), B("Clara", "Stay calm, Clara. It hunts by movement. Those dead trees could bring it down...", 4f, onClara)) };
+        r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
+        r.director.outro = Story("Outro", r.root,
+            B("", "Ripjaw collapses under the falling trees. In the amber of its den, Clara finds the Chrono-Amber.", 4.4f, onRip),
+            B("Clara", "Another core is missing from my belt. Who keeps taking them?", 3.4f, onClara),
+            B("", "Every time she grows, the screen's edges stay a little darker.", 3.4f, wide));
+        AddPortal(r, Near(r, arena + r.Fwd * 7f));
+        return Done(r, "Room02");
+    }
+
+    // ============================================================ ROOM 3: the historic courtyard (the Thief)
+    public static string BuildRoom3()
+    {
+        var r = Begin(Room3Src, "Room03", 22f, new Vector3(-480f, 3f, -15f), -63f);
+        foreach (var mb in UnityEngine.Object.FindObjectsByType<MonoBehaviour>(FindObjectsInactive.Include))
+        {
+            if (!mb) continue;
+            var script = MonoScript.FromMonoBehaviour(mb);
+            var path = script ? AssetDatabase.GetAssetPath(script) : "";
+            if (path.StartsWith("Assets/Unity Technologies") && !path.Contains("Reflection") && !path.Contains("Water")) UnityEngine.Object.DestroyImmediate(mb);
+        }
+        EnsureLighting(new Color(0.75f, 0.72f, 0.7f), new Color(0.55f, 0.5f, 0.45f), new Color(0.25f, 0.22f, 0.2f));
+        foreach (var l in UnityEngine.Object.FindObjectsByType<Light>()) if (l.type == LightType.Directional) { l.intensity = 1.7f; l.color = new Color(1f, 0.9f, 0.78f); l.transform.rotation = Quaternion.Euler(42f, -60f, 0f); l.shadows = LightShadows.Soft; }
+        AddLookVolume("Room03", 0.7f, 0.6f, new Color(1f, 0.93f, 0.85f), 0.3f);
+        r.director.roomTitle = "Room 3: The Clocktower";
+        r.director.roomSubtitle = "1889. The hour the clocks stopped.";
+        r.director.music = Clip("Music_Room3_Clocktower_MusicBox");
+        r.director.musicVolume = 0.5f;
+
+        // A mouse-hole in a wooden panel: only Small Clara fits.
+        var holePos = Ahead(r, 6f, 2.5f);
+        var wood = Mat("Clock_Wood", new Color(0.42f, 0.27f, 0.16f), 0.45f);
+        var vent = AddVent(r, holePos, wood);
+        var spots = Spread(r.open, 4, r.spawn, 6f);
+        var thiefStart = Ahead(r, 9f, -2f);
+        var adam = AddCharacter(r, "AdamKid", thiefStart, r.yaw + 180f, 0.22f);
+        var chase = Group("ThiefChase", r.root).gameObject.AddComponent<ThiefChase>();
+        chase.thief = adam ? adam.transform : null;
+        chase.hidingSpots = spots.Select((p, i) => { var t = Group("Hide" + i, r.root); t.position = p; return t; }).ToArray();
+        chase.tagSound = Clip("Tiny_Pop"); chase.laughSound = Clip("Tiny_Chatter");
+        chase.runSpeed = 2.8f;
+
+        AddEnergyCores(r, 3);
+        AddTinies(r, 4, Ahead(r, 5f));
+        var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 4f, 10f, 4.5f, -25f);
+        var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 160f);
+        var onThief = ShotAt(r, "Shot_Thief", thiefStart, 1.4f, -0.4f, 180f);
+        var onHole = ShotAt(r, "Shot_Hole", holePos, 3.5f, 0.8f, 160f);
+        var robotMarker = Group("Robot", r.root); robotMarker.position = thiefStart;
+        r.director.intro = Story("Intro", r.root,
+            B("", "Bells that never ring. Gears that never turn. A courtyard frozen at midnight.", 4.2f, wide),
+            B("Clara", "Two sets of footprints. A child's... and a pair that match my boots exactly.", 4.2f, onClara));
+        r.director.objectives = new Objective[] { vent, chase };
+        r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Catch the red-scarf thief! Stay Normal or Small, he hides from Big you." };
+        r.director.objectiveIntros = new[] {
+            Story("HoleIntro", r.root, B("Clara", "The release lever is through that hatch.", 3f, onHole)),
+            Story("ThiefIntro", r.root, B("", "The red-scarf Tiny is clutching a stolen energy core.", 3.2f, onThief), B("Clara", "You! You've been stealing from me since the lab! Give it BACK!", 3.6f, onClara), B("", "It stops to look back at her, as if waiting.", 3f, onThief)) };
+        r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
+        r.director.outro = Story("Outro", r.root,
+            B("", "The Thief goes still. Something small and familiar drops from its hands.", 3.8f, onThief),
+            B("Clara", "Adam's toy robot. ...He was here.", 3.6f, onClara),
+            B("", "In the polished brass, her reflection moves a beat late, and a little too big.", 4f, onClara));
+        AddPortal(r, Near(r, r.spawn + r.Fwd * 16f));
+        return Done(r, "Room03");
+    }
+
+    // ============================================================ ROOM 4: the pillow fort (the Shadow, reveal, ending)
+    public static string BuildRoom4()
+    {
+        // The fort was built at toy scale; scale it up for human-sized Clara.
+        FromEnvironment(Room4Src, "Room04");
+        foreach (var old in UnityEngine.Object.FindObjectsByType<PlayerController>(FindObjectsInactive.Include, FindObjectsSortMode.None)) UnityEngine.Object.DestroyImmediate(old.gameObject);
+        StripDemo(out _);
+        var envRoot = Group("FortScaled");
+        foreach (var go in UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetRootGameObjects())
+            if (go.transform != envRoot && !go.GetComponent<Light>() && !go.GetComponent<UnityEngine.Rendering.Volume>()) go.transform.SetParent(envRoot, true);
+        envRoot.localScale = Vector3.one * 2f;
+        foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type != LightType.Directional) l.range *= 2f;
+        AddColliders();
+        Physics.SyncTransforms();
+        var b = WorldBounds();
+        Ground(new Vector3(b.center.x, b.center.y, b.min.z + b.size.z * 0.15f), out var spawn, 3f, 40f);
+        var r = new Room { root = Group("_Gameplay"), spawn = spawn, yaw = 0f };
+        r.open = OpenPoints(spawn, 26f, 1.5f, 2.6f, 0.45f, 1.5f);
+        r.player = AddPlayer(spawn, 0f, out r.cam);
+        r.director = r.root.gameObject.AddComponent<RoomDirector>();
+        AddLookVolume("Room04", 0.9f, 0f, new Color(1f, 0.9f, 0.85f), 0.35f);
+        r.director.roomTitle = "Room 4: The Pillow Fort";
+        r.director.roomSubtitle = "Not a time. A memory.";
+        r.director.music = Clip("Music_Room4_Fort_Lullaby");
+        r.director.musicVolume = 0.45f;
+
+        var gatePos = Ahead(r, 6f);
+        var keypad = Find("Keypad", "Assets/Keypad", "Prefab");
+        var kp = keypad != null ? Spawn(keypad, r.root, gatePos + Vector3.up * 1.2f + r.Right * 1.2f, r.yaw + 180f, 1f) : null;
+        foreach (var c in kp ? kp.GetComponentsInChildren<MonoBehaviour>() : new MonoBehaviour[0]) if (c) UnityEngine.Object.DestroyImmediate(c);
+        var cardboard = Mat("Cardboard", new Color(0.72f, 0.56f, 0.38f), 0.15f);
+        var gate = Group("CardboardGate", r.root);
+        gate.position = gatePos;
+        Prim(PrimitiveType.Cube, "Gate", gate, gatePos + Vector3.up * 1.5f + r.Fwd * 0.6f, new Vector3(4f, 3f, 0.15f), cardboard, true, new Vector3(0, r.yaw, 0));
+        var gateZone = AddZone(r, gatePos, "Password", SizeZone.Need.Any, new Vector3(3f, 2.5f, 1.6f));
+        gateZone.door = gate; gateZone.doorOffset = Vector3.down * 3.2f;
+
+        var heart = Ahead(r, 15f);
+        var towers = Spread(r.open.Where(p => (p - heart).magnitude < 11f).ToList(), 3, heart, 4f)
+            .Select((p, i) => AddNode(r, p, "Tower" + (i + 1), new Color(0.6f, 0.35f, 1f))).ToArray();
+        var shadow = AddCharacter(r, "ShadowHuman", heart + r.Fwd * 6f, r.yaw + 180f, 4.5f);
+        var bc = (shadow ? shadow : Group("Shadow", r.root).gameObject).AddComponent<Boss>();
+        bc.kind = Boss.Kind.Giant; bc.displayName = "THE SHADOW"; bc.body = bc.transform; bc.arenaCenter = heart; bc.arenaRadius = 11f; bc.attackInterval = 4.5f;
+        bc.weakPoints = towers;
+        bc.attackSound = Clip("impactSoft_heavy_002"); bc.hurtSound = Clip("Lullaby_Hum3"); bc.defeatSound = Clip("Portal_Whoosh");
+        var nook = AddZone(r, Near(r, heart), "ReadingNook", SizeZone.Need.Small, new Vector3(2.5f, 2f, 2.5f));
+        Prim(PrimitiveType.Cylinder, "NookGlow", r.root, nook.transform.position + Vector3.up * 0.02f, new Vector3(2.4f, 0.02f, 2.4f), Mat("Nook_Glow", Color.black, 0.5f, 0, new Color(1f, 0.85f, 0.5f) * 1.5f), false);
+        var figure = AddCharacter(r, "ShadowHuman", nook.transform.position + r.Fwd * 1.2f, r.yaw, 1f);
+        if (figure) figure.SetActive(false);
+        var adam = AddCharacter(r, "AdamKid", nook.transform.position - r.Right * 1.5f, r.yaw + 90f, 0.22f);
+        if (adam) adam.SetActive(false);
+
+        var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 5f, 9f, 3.5f, 20f);
+        var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 200f);
+        var onGate = ShotAt(r, "Shot_Gate", gatePos, 4f, 0.8f, 180f + 10f);
+        var onShadow = Shot("Shot_Shadow", r.root, heart - r.Fwd * 10f + Vector3.up * 1.5f, heart + r.Fwd * 6f + Vector3.up * 5f);
+        var onNook = ShotAt(r, "Shot_Nook", nook.transform.position, 2.4f, 1.55f, 180f);
+        var onFigure = ShotAt(r, "Shot_Figure", nook.transform.position + r.Fwd * 1.2f, 1.6f, 1.55f, 0f);
+        r.director.intro = Story("Intro", r.root,
+            B("", "Blanket walls. Cushion towers. Fairy lights strung overhead.", 3.6f, wide),
+            B("Clara", "Our fort. We built this for his sixth birthday.", 3.4f, onClara),
+            B("", "Adam's drawings hang everywhere: \"me and mom\", \"our fort\", \"mom's lab\". The last shows a tall dark figure with Mom's hair.", 5f, onClara));
+        r.director.objectives = new Objective[] { gateZone, bc, nook };
+        r.director.objectiveHints = new[] { "Go to the cardboard gate.", "Grow with {Grow} and land on the 3 cushion-tower lights! Jump the Shadow's shockwaves.", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
+        r.director.objectiveIntros = new[] {
+            null,
+            Story("Password", r.root, B("", "\"Adam's castle. Password: robot.\"", 3f, onGate), B("Clara", "R... O... B... O... T.", 2.6f, onGate), B("", "The Shadow rises over the fort.", 3f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)),
+            Story("Gap", r.root, B("", "The Shadow curls around the heart of the fort. A gap opens in the blankets.", 4f, onNook)) };
+        r.director.objectiveMusic = new[] { null, Clip("Music_Room4_Shadow_Minor"), Clip("Music_Room4_Fort_Lullaby") };
+
+        var reveal = Story("Reveal", r.root,
+            B("", "A figure sits with its back turned, holding their old storybook.", 3.6f, onNook),
+            B("", "It turns. It has Clara's face, and empty eyes.", 3.4f, onFigure),
+            B("The Shadow", "You already know. You just made yourself forget.", 4f, onFigure),
+            B("", "Months ago, her research showed her a vision: Adam, grown, tearing down the world to build his own.", 5f, onFigure),
+            B("", "So she took him out of his own time to hide him. Every jump burned away a memory. Her guilt became the Shadow.", 5.4f, onFigure),
+            B("Adam", "(tiny) Mom, it's me! Every time you grow, you get darker. I took the cores to stop you!", 5f, onNook),
+            B("", "In the clocktower, she chased him down. He held up his robot and called her name. At his size, it was only a squeak.", 5.4f, onNook),
+            B("Clara", "...I hurt you. I came all this way to save you, and I hurt you.", 4f, onClara),
+            B("", "The only way to undo it is to destroy the device. Time rewinds to that night. She will forget everything. Even the vision.", 5.6f, onClara),
+            B("Clara", "(to the Shadow) He was never the danger. I was the one who stopped listening.", 5f, onFigure),
+            B("", "She chooses it.", 2.8f, wide));
+        reveal.fadeOutAtEnd = true;
+        reveal.beats[1].onBeat = new UnityEngine.Events.UnityEvent();
+        if (figure) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(reveal.beats[1].onBeat, figure.SetActive, true);
+        reveal.beats[5].onBeat = new UnityEngine.Events.UnityEvent();
+        if (adam) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(reveal.beats[5].onBeat, adam.SetActive, true);
+        r.director.outro = reveal;
+        r.director.autoAdvance = true;
+        Save();
+        return Done(r, "Room04");
+    }
+
+    // ============================================================ ENDING (epilogue)
+    public static string BuildEnding()
+    {
+        FromEnvironment(HomeSrc, "Ending");
+        StripDemo(out float yaw);
+        AddColliders();
+        EnsureLighting(new Color(0.85f, 0.8f, 0.72f), new Color(0.6f, 0.55f, 0.5f), new Color(0.3f, 0.27f, 0.24f), 1.4f, new Color(1f, 0.9f, 0.75f));
+        AddLookVolume("Ending", 0.7f, 0.9f, new Color(1f, 0.96f, 0.88f), 0.2f);
+        foreach (var l in UnityEngine.Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+            if (l.type == LightType.Directional) { l.intensity = Mathf.Max(l.intensity, 1.6f); l.color = new Color(1f, 0.93f, 0.8f); }
+        RenderSettings.ambientIntensity = 1.2f;
+        var b = WorldBounds();
+        Ground(Lobby, out var center, 0.5f, 5f);
+        var root = Group("_Epilogue");
+        var camGo = new GameObject("Main Camera"); camGo.tag = "MainCamera";
+        var cam = camGo.AddComponent<Camera>(); cam.fieldOfView = 45f;
+        camGo.AddComponent<AudioListener>();
+        camGo.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>().renderPostProcessing = true;
+        var fwd = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+        var right = Quaternion.Euler(0, yaw, 0) * Vector3.right;
+        var clara = (GameObject)PrefabUtility.InstantiatePrefab(AssetDatabase.LoadAssetAtPath<GameObject>($"{CharDir}/ClaraHuman.prefab"));
+        clara.transform.SetPositionAndRotation(center - right * 0.6f, Quaternion.LookRotation(right));
+        var adamP = AssetDatabase.LoadAssetAtPath<GameObject>($"{CharDir}/AdamKid.prefab");
+        var adam = adamP ? (GameObject)PrefabUtility.InstantiatePrefab(adamP) : null;
+        if (adam) adam.transform.SetPositionAndRotation(center + right * 0.6f, Quaternion.LookRotation(-right));
+        var wide = Shot("Shot_Wide", root, center - fwd * 4.5f + Vector3.up * 1.6f, center + Vector3.up * 0.9f);
+        var two = Shot("Shot_Two", root, center - fwd * 2.2f + Vector3.up * 1.2f, center + Vector3.up * 1f);
+        var onClara = Shot("Shot_Clara", root, center + right * 0.9f - fwd * 1.2f + Vector3.up * 1.5f, clara.transform.position + Vector3.up * 1.55f);
+        camGo.transform.SetPositionAndRotation(wide.position, wide.rotation);
+        PointLight(root, center + Vector3.up * 2.4f - fwd * 0.8f, new Color(1f, 0.88f, 0.7f), 4f, 9f);
+        var credits = Group("Credits", root).gameObject.AddComponent<Credits>();
+        var story = Story("Epilogue", root,
+            B("", "Morning.", 2.6f, wide),
+            B("Adam", "Mom! I finished my robot! Will you watch it walk?", 3.8f, two),
+            B("", "This time, she sits down. And she watches.", 4f, two),
+            B("", "She remembers nothing. But she hums a lullaby, without knowing why.", 4.6f, onClara),
+            B("", "The character forgets. You remember what you did.", 5f, wide));
+        story.playOnStart = true;
+        story.letterbox = true;
+        UnityEditor.Events.UnityEventTools.AddPersistentListener(story.onFinished, credits.Roll);
+        var music = new GameObject("EndingMusic").AddComponent<EndingMusic>();
+        music.clip = Clip("Music_Ending_SoloPiano");
+        Save();
+        return "Ending built";
+    }
+}

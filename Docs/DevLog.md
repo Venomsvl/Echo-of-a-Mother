@@ -180,3 +180,62 @@ Unity imported everything with 0 errors and 0 warnings.
   - The HUD prompt wrapped onto two lines; the panel is now wider.
   - Replaced the `FindFirstObjectByType` calls, which are deprecated in Unity 6.4.
 - Console: 0 new errors.
+
+### Step 15: Asset Store art pass (every room rebuilt)
+- The team found the greybox rooms too low quality, so every room was rebuilt from free Asset Store packs. Links and the job of each pack are in `Docs/AssetChecklist.md`.
+- `Systems/Editor/AssetStoreImport.cs` downloads the owned packs through the Package Manager and imports them in one batch. `ConvertFolder` converts older Standard/Legacy materials to URP Lit, keeping textures, colours, cutout and transparency (110 materials converted).
+- The Courtyard sample ships its own `Packages/manifest.json`, so the manifest and render settings were backed up before importing and checked afterwards (unchanged).
+- Not used: Free High-Poly Drone (the download kept failing, so Warden-7 is built in code), Genies Avatar SDK (needs a Genies account), Epic Fantasy and Medieval music, Cliff Stone.
+
+### Step 16: New Clara and humanoid animation
+- Clara now uses the `Ch22_nonPBR` humanoid model (`Characters/Clara/Clara_Ch22.fbx`), imported as Humanoid. She is female only, as the brief asks.
+- Starter Assets clips (idle, walk, run, jump, fall, land) and their animator were copied in with their original GUIDs (`Characters/Animations`).
+- `Character/HumanoidAnimDriver.cs` feeds Speed, Grounded, Jump and FreeFall from `PlayerController`, or from movement for NPCs. It also plays footsteps from the clips' animation events.
+- The Tinies and Adam are the Battle Royale Duo polyart characters, re-rigged to the same animator. Their weapons are removed, the Tinies are tinted, and Adam has his red scarf.
+- The Shadow is Clara's model blacked out, with glowing violet eyes.
+- `Character/SizeChangeFX.cs`: every size change makes Clara flicker as a ghost for about a second (Ghost Effect Shader), with a burst of sparks (Hovl Magic Effects).
+
+### Step 17: Game flow, cutscenes and bosses
+- `Flow/Game.cs` is a persistent manager. It handles fades, letterbox bars, subtitles, title cards, music crossfades, the boss health bar and loading the next scene.
+- `Flow/StorySequence.cs` plays cutscenes made of beats: a speaker, a line, a camera shot and a push-in. Jump or Interact skips a beat.
+- `Flow/RoomDirector.cs` runs each room: title card, intro, then objectives in order. Each objective can have its own mini cutscene, hint text and music. The room ends with an outro and the exit portal.
+- `Puzzles/`:
+  - `SizeZone`: needs a set size, optionally opens a door.
+  - `SmashNode`: a Big ground-pound weak point.
+  - `EnergyCore`, `ExitPortal`, `Tiny` (flee from Big, gather around Small).
+  - `ThiefChase`: tag the red-scarf thief 3 times.
+  - `Boss`: Drone, Stalker or Giant patterns.
+- `UI/`:
+  - `TitleScreen`: New Game, Customize Clara, Quit.
+  - `MenuList`: keyboard, gamepad and mouse menus.
+  - `PauseMenu`: added automatically.
+  - `ClaraLook`: profile colours and glasses on the new model.
+  - `Flow/Credits.cs`: the closing credits roll.
+
+### Step 18: The level builder
+`Systems/Editor/GameBuilder.cs` (**Tools > Shrink & Grow > Build Game**) builds every scene into `Scenes/Game` and sets the build order.
+
+For each room it:
+1. Opens the pack's demo scene.
+2. Removes demo cameras, controllers and UI.
+3. Adds mesh colliders (skipping foliage, glass and water).
+4. Gives copied scenes a trilight ambient and a sun, because their baked lighting doesn't carry over.
+5. Adds a post-processing volume.
+6. Finds open floor by raycasting.
+7. Places the player, the puzzles, the boss, energy cores (gems), Tinies, the cutscenes and the portal.
+
+| Scene | Environment | Content |
+|---|---|---|
+| Title | Apartment Kit | Orbiting camera, Clara preview, customization |
+| Home | Apartment Kit | Adam's robot, the Shadow takes him, Clara grabs the device |
+| Room 1: Future Lab | Sci-Fi Styled Modular (desert outpost) | Small-only vent switch; Warden-7 drone boss with 3 floor nodes; Grapple Glove |
+| Room 2: Jungle | Stylized Nature Kit Lite | Big-only pressure plate drops the log barrier; Ripjaw stalker boss with 3 dead trees; Chrono-Amber |
+| Room 3: Clocktower | The Courtyard | Small-only hatch; chase the red-scarf thief; the toy robot drops |
+| Room 4: Pillow Fort | Our fort, scaled to human size | "Password: robot" gate; the Shadow (giant Clara) with 3 tower lights; reading nook; the reveal and Clara's choice |
+| Ending | Apartment Kit, morning | She watches the robot walk; she hums the lullaby; credits |
+
+- Fixed while testing:
+  - `GetComponent<T>() ?? AddComponent<T>()` never adds the component in Unity, because a missing component isn't a true null. This left the pause menu stuck on screen. It is replaced everywhere.
+  - Event fields are now initialized, so the builder can wire cutscene events.
+  - Room 3 originally spawned under a floating demo camera; the spawn is now set on the courtyard steps.
+  - The hint line was moved up so it no longer overlaps the size HUD.

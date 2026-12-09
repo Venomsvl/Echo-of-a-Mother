@@ -61,7 +61,7 @@ public class GameHUD : MonoBehaviour
         promptLabel.color = new Color(1f, 1f, 1f, 0.7f);
 
         // Hint line, bottom centre.
-        var hint = Rect("Hint", transform, new Vector2(0.5f, 0), new Vector2(-450, 70), new Vector2(900, 60));
+        var hint = Rect("Hint", transform, new Vector2(0.5f, 0), new Vector2(-450, 160), new Vector2(900, 60));
         hintGroup = hint.gameObject.AddComponent<CanvasGroup>();
         hintLabel = Text("HintText", hint, new Vector2(0, 0), Vector2.zero, new Vector2(900, 60), 30, TextAlignmentOptions.Center);
         hintLabel.rectTransform.anchorMax = Vector2.one;
