@@ -237,6 +237,15 @@ public static class BuildKit
         var g = GameObject.CreatePrimitive(type);
         g.name = name;
         if (!collider) Object.DestroyImmediate(g.GetComponent<Collider>());
+        else if (type == PrimitiveType.Cylinder)
+        {
+            // A cylinder's built-in CapsuleCollider can't be flatter than a sphere, so a flat pad would
+            // get an invisible ball on top. Use a convex mesh collider that matches the visible shape.
+            Object.DestroyImmediate(g.GetComponent<Collider>());
+            var mc = g.AddComponent<MeshCollider>();
+            mc.sharedMesh = g.GetComponent<MeshFilter>().sharedMesh;
+            mc.convex = true;
+        }
         if (parent) g.transform.SetParent(parent, true);
         g.transform.position = pos;
         g.transform.localScale = scale;

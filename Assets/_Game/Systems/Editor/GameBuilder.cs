@@ -89,12 +89,14 @@ public static class GameBuilder
         var claraModel = AssetDatabase.LoadAssetAtPath<GameObject>(CharacterRigger.ClaraPrefab) ?? AssetDatabase.LoadAssetAtPath<GameObject>(ClaraFbx);
         var clara = MakeHumanoid(claraModel, "ClaraHuman", 1.72f, controller, steps, land);
         clara.AddComponent<ClaraLook>();
+        clara.AddComponent<ArmSpace>();  // keeps hanging arms clear of her padded jacket
         clara.AddComponent<CrawlPose>(); // only does anything under a PlayerController
         var claraPrefab = PrefabUtility.SaveAsPrefabAsset(clara, $"{CharDir}/ClaraHuman.prefab");
         UnityEngine.Object.DestroyImmediate(clara);
 
         var shadow = MakeHumanoid(claraModel, "ShadowHuman", 1.72f, controller, steps, land);
         shadow.AddComponent<ClaraLook>().shadowVersion = true;
+        shadow.AddComponent<ArmSpace>();
         var anim = shadow.GetComponent<Animator>();
         var head = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.Head) : null;
         var eyeMat = Mat("Shadow_Eyes", Color.black, 0.5f, 0f, new Color(0.7f, 0.4f, 1f) * 6f);
@@ -139,7 +141,7 @@ public static class GameBuilder
             var drv = (a ? a.gameObject : g).AddComponent<HumanoidAnimDriver>();
             drv.footsteps = steps; drv.footstepVolume = 0.15f;
             Normalize(g, name == "AdamKid" ? 1.25f : 1.7f);
-            if (name == "AdamKid") AddScarf(g);
+            if (name == "AdamKid") { } // Adam is used exactly as supplied: no scarf, no painted-on face.
             else
             {
                 foreach (var r in g.GetComponentsInChildren<Renderer>())
@@ -180,6 +182,70 @@ public static class GameBuilder
         if (rs.Length == 0) return;
         var b = rs[0].bounds; foreach (var r in rs) b.Encapsulate(r.bounds);
         if (b.size.y > 0.01f) g.transform.localScale *= height / b.size.y;
+    }
+
+    /// <summary>
+    /// The boy sculpt has a smooth face, so paint one on: eyes with highlights, brows and a mouth,
+    /// placed on the head surface (raycast against the baked mesh) and parented to the head bone.
+    /// </summary>
+    static void AddFace(GameObject g)
+    {
+        var a = g.GetComponentInChildren<Animator>();
+        var smr = g.GetComponentInChildren<SkinnedMeshRenderer>();
+        if (!a || !a.isHuman || !smr) return;
+        var head = a.GetBoneTransform(HumanBodyBones.Head);
+        var neck = a.GetBoneTransform(HumanBodyBones.Neck) ?? head;
+        if (!head) return;
+        var baked = new Mesh(); smr.BakeMesh(baked, true);
+        var m = smr.transform.localToWorldMatrix;
+        var wv = baked.vertices.Select(v => m.MultiplyPoint3x4(v)).ToArray();
+        float neckY = neck.position.y;
+        var headPts = wv.Where(p => p.y > neckY + 0.01f * g.transform.lossyScale.y).ToList();
+        if (headPts.Count < 10) return;
+        var hb = new Bounds(headPts[0], Vector3.zero); foreach (var p in headPts) hb.Encapsulate(p);
+        float hh = hb.max.y - neckY, hw = hb.size.x;
+        var fwd = g.transform.forward; var right = g.transform.right;
+
+        // Temporary collider on the baked head surface for raycasts.
+        var col = new GameObject("_faceProbe");
+        var probe = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32, vertices = wv, triangles = baked.triangles };
+        var mc = col.AddComponent<MeshCollider>(); mc.sharedMesh = probe;
+        Physics.SyncTransforms();
+        bool Surface(float x, float y, out Vector3 pt, out Vector3 n)
+        {
+            var origin = new Vector3(hb.center.x, 0, hb.center.z) + right * x + Vector3.up * y + fwd * (hb.extents.z + 1f);
+            if (mc.Raycast(new Ray(origin, -fwd), out var hit, 5f)) { pt = hit.point; n = hit.normal; return true; }
+            pt = origin; n = fwd; return false;
+        }
+        var eyeMat = Mat("Adam_Eye", new Color(0.08f, 0.06f, 0.07f), 0.85f);
+        var shine = Mat("Adam_EyeShine", Color.white, 0.9f, 0f, Color.white * 1.5f);
+        var browMat = Mat("Adam_Brow", new Color(0.25f, 0.14f, 0.07f), 0.2f);
+        var mouthMat = Mat("Adam_Mouth", new Color(0.55f, 0.22f, 0.22f), 0.4f);
+        var face = new GameObject("Face").transform;
+        face.SetParent(head, true);
+        void Part(PrimitiveType t, string name, Vector3 pos, Vector3 normal, Vector3 size, Material mat, float roll = 0f)
+        {
+            var p = GameObject.CreatePrimitive(t);
+            UnityEngine.Object.DestroyImmediate(p.GetComponent<Collider>());
+            p.name = name;
+            p.transform.SetPositionAndRotation(pos + normal * size.z * 0.3f, Quaternion.LookRotation(normal, Vector3.up) * Quaternion.Euler(0, 0, roll));
+            p.transform.localScale = size;
+            p.GetComponent<Renderer>().sharedMaterial = mat;
+            p.transform.SetParent(face, true);
+        }
+        float eyeY = neckY + hh * 0.40f, eyeX = hw * 0.17f;
+        foreach (var side in new[] { -1f, 1f })
+        {
+            if (!Surface(side * eyeX, eyeY, out var ep, out var en)) continue;
+            Part(PrimitiveType.Sphere, "Eye", ep, en, new Vector3(hw * 0.1f, hw * 0.14f, hw * 0.04f), eyeMat);
+            Part(PrimitiveType.Sphere, "Shine", ep + Vector3.up * hw * 0.03f + right * side * -hw * 0.015f + en * hw * 0.012f, en, new Vector3(hw * 0.035f, hw * 0.035f, hw * 0.015f), shine);
+            if (Surface(side * eyeX, eyeY + hh * 0.13f, out var bp, out var bn))
+                Part(PrimitiveType.Cube, "Brow", bp, bn, new Vector3(hw * 0.13f, hw * 0.025f, hw * 0.02f), browMat, side * -8f);
+        }
+        if (Surface(0f, neckY + hh * 0.2f, out var mp, out var mn))
+            Part(PrimitiveType.Sphere, "Mouth", mp, mn, new Vector3(hw * 0.1f, hw * 0.03f, hw * 0.02f), mouthMat);
+        UnityEngine.Object.DestroyImmediate(col);
+        UnityEngine.Object.DestroyImmediate(baked);
     }
 
     static void AddScarf(GameObject g)
@@ -574,8 +640,15 @@ public static class GameBuilder
         var shell = Mat("Lab_Shell", new Color(0.55f, 0.6f, 0.68f), 0.7f, 0.6f);
         var ventPos = Ahead(r, 6f, 3f);
         var vent = AddVent(r, ventPos, shell, true);
-        var arena = Ahead(r, 14f);
-        var nodes = Spread(r.open.Where(p => (p - arena).magnitude < 12f).ToList(), 3, ventPos, 4f)
+        // The fight happens inside the lab: only points on the lab's own floor (not the backdrop ground
+        // plane outside its walls), at the start level, with headroom. The arena is the middle of those.
+        bool OnLabFloor(Vector3 p) => Physics.Raycast(p + Vector3.up * 0.5f, Vector3.down, out var fh, 1.5f) && fh.collider.name != "Plane";
+        var labPts = r.open.Where(p => Mathf.Abs(p.y - r.spawn.y) < 0.35f && OnLabFloor(p) && Headroom(p, 2.6f) && (p - ventPos).magnitude > 4f).ToList();
+        var aim = Ahead(r, 10f);
+        var arena = labPts.Count > 0 ? labPts.OrderBy(p => (p - aim).sqrMagnitude).First() : Ahead(r, 14f);
+        var floorPts = labPts.Where(p => (p - arena).magnitude < 9f).ToList();
+        if (floorPts.Count < 3) floorPts = labPts;
+        var nodes = Spread(floorPts, 3, ventPos, 4f)
             .Select((p, i) => AddNode(r, p, "FloorNode" + (i + 1), new Color(1f, 0.25f, 0.35f))).ToArray();
 
         // Warden-7: the High-Poly Drone if it downloaded, else a built drone.
@@ -595,7 +668,7 @@ public static class GameBuilder
         }
         PointLight(boss, boss.position + Vector3.down * 0.8f, new Color(1f, 0.3f, 0.35f), 4f, 10f).transform.SetParent(boss, true);
         var bc = boss.gameObject.AddComponent<Boss>();
-        bc.kind = Boss.Kind.Drone; bc.displayName = "WARDEN-7"; bc.body = boss; bc.arenaCenter = arena; bc.arenaRadius = 12f; bc.hoverHeight = 5f;
+        bc.kind = Boss.Kind.Drone; bc.displayName = "WARDEN-7"; bc.body = boss; bc.arenaCenter = arena; bc.arenaRadius = 9f; bc.hoverHeight = 5f;
         bc.weakPoints = nodes; bc.attackInterval = 3.2f; bc.moveSpeed = 4f;
         bc.attackSound = Clip("laserLarge_000") ?? Clip("laserSmall_000");
         bc.hurtSound = Clip("explosionCrunch_000"); bc.defeatSound = Clip("lowFrequency_explosion_000");
@@ -613,16 +686,17 @@ public static class GameBuilder
             B("Clara", "The device is still warm. Small, normal, big. Let's see what it can really do.", 4f, onClara));
         var bossIntro = Story("BossIntro", r.root,
             B("WARDEN-7", "UNREGISTERED LIFEFORM. SIZE: IRREGULAR. INITIATING CORRECTION.", 3.6f, onBoss),
-            B("Clara", "Its power runs through those floor nodes. If I were big enough to smash them...", 4f, onClara));
+            B("Clara", "The switch woke it up! Its power runs through those glowing floor nodes... overload them and it falls.", 4.2f, onClara));
         r.director.objectives = new Objective[] { vent, bc };
-        r.director.objectiveHints = new[] { "The door controls are inside that low vent. Crawl in with {Crawl} (or shrink with {Shrink}).", "Grow with {Grow}, jump ({Jump}) and land on the 3 glowing floor nodes!" };
+        r.director.objectiveHints = new[] { "The lab's main power switch is inside that low vent. Crawl in with {Crawl} (or shrink with {Shrink}) and flip it.", "Overload Warden-7's 3 glowing power nodes: jump onto one, or press {Interact} next to it. When its eye glows, move! Crawl ({Crawl}) or shrink to duck its shots." };
         r.director.objectiveIntros = new[] { Story("VentIntro", r.root, B("Clara", "A maintenance vent. Too low to walk into... I'll have to crawl.", 3.2f, onVent)), bossIntro };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
             B("", "Warden-7 crashes. From its wreck, Clara builds the Grapple Glove.", 4f, onBoss),
-            B("", "For a second, something tiny in a red scarf darts past... and is gone.", 3.8f, wide),
-            B("Clara", "...Adam had a scarf just like that.", 3.2f, onClara));
-        AddPortal(r, Near(r, arena + r.Fwd * 8f));
+            B("", "For a second, something tiny in a blue jacket darts past... and is gone.", 3.8f, wide),
+            B("Clara", "...Adam has a jacket just like that.", 3.2f, onClara));
+        var exitAim = arena + r.Fwd * 8f;
+        AddPortal(r, labPts.Count > 0 ? labPts.Where(q => (q - arena).magnitude > 5f).DefaultIfEmpty(labPts[0]).OrderBy(q => (q - exitAim).sqrMagnitude).First() : Near(r, exitAim));
         Connect(r, "The Shadow just went through the portal. Follow it!");
         return Done(r, "Room01");
     }
@@ -669,7 +743,7 @@ public static class GameBuilder
         var trees = Spread(r.open.Where(p => (p - arena).magnitude < 11f).ToList(), 3, arena, 4f)
             .Select((p, i) => AddNode(r, p, "DeadTree" + (i + 1), new Color(1f, 0.6f, 0.15f))).ToArray();
         var bc = rip.gameObject.AddComponent<Boss>();
-        bc.kind = Boss.Kind.Stalker; bc.displayName = "RIPJAW"; bc.body = rip; bc.arenaCenter = arena; bc.arenaRadius = 12f; bc.moveSpeed = 3.2f; bc.attackInterval = 4f;
+        bc.kind = Boss.Kind.Stalker; bc.displayName = "RIPJAW"; bc.body = rip; bc.arenaCenter = arena; bc.arenaRadius = 9f; bc.moveSpeed = 3.2f; bc.attackInterval = 4f;
         bc.weakPoints = trees;
         bc.attackSound = Clip("Size_Blocked_Bonk"); bc.hurtSound = Clip("impactPlank_medium_000"); bc.defeatSound = Clip("impactSoft_heavy_004");
 
@@ -740,10 +814,10 @@ public static class GameBuilder
             B("", "Bells that never ring. Gears that never turn. A courtyard frozen at midnight.", 4.2f, wide),
             B("Clara", "Two sets of footprints. A child's... and a pair that match my boots exactly.", 4.2f, onClara));
         r.director.objectives = new Objective[] { vent, chase };
-        r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Catch the red-scarf thief! Stay Normal or Small, he hides from Big you." };
+        r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Catch the little thief! Stay Normal or Small, he hides from Big you." };
         r.director.objectiveIntros = new[] {
             Story("HoleIntro", r.root, B("Clara", "The release lever is through that hatch.", 3f, onHole)),
-            Story("ThiefIntro", r.root, B("", "The red-scarf Tiny is clutching a stolen energy core.", 3.2f, onThief), B("Clara", "You! You've been stealing from me since the lab! Give it BACK!", 3.6f, onClara), B("", "It stops to look back at her, as if waiting.", 3f, onThief)) };
+            Story("ThiefIntro", r.root, B("", "The tiny thief in the blue jacket is clutching a stolen energy core.", 3.2f, onThief), B("Clara", "You! You've been stealing from me since the lab! Give it BACK!", 3.6f, onClara), B("", "It stops to look back at her, as if waiting.", 3f, onThief)) };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
             B("", "The Thief goes still. Something small and familiar drops from its hands.", 3.8f, onThief),

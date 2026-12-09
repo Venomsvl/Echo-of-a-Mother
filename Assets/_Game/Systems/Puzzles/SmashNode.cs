@@ -18,12 +18,25 @@ public class SmashNode : Objective
 
     Vector3 home;
     bool subscribed;
+    float hintCooldown;
 
     void Start() { home = transform.position; }
 
     void Update()
     {
         if (!subscribed && Player) { Player.Landed += OnLanded; subscribed = true; }
+        // Up close, Clara can overload it with the device instead of jumping on it.
+        if (!Done && Player)
+        {
+            float d = Vector3.Distance(Player.transform.position, transform.position);
+            float reach = radius * (PlayerSize ? Mathf.Max(1f, PlayerSize.CurrentScale * 0.6f) : 1f);
+            if (d < reach && !Player.InputLocked)
+            {
+                if (GameInput.Interact.WasPressedThisFrame()) { Smash(); return; }
+                hintCooldown -= Time.deltaTime;
+                if (hintCooldown <= 0f) { GameHUD.Hint(RoomDirector.Format("Press {Interact} to overload it (or jump on it)!"), 2f); hintCooldown = 2.2f; }
+            }
+        }
         if (!Done && visual)
         {
             visual.transform.Rotate(0, 40 * Time.deltaTime, 0, Space.World);
@@ -36,7 +49,7 @@ public class SmashNode : Objective
     void OnLanded(float fallSpeed)
     {
         if (Done || !Player) return;
-        if (bigOnly && PlayerSize && PlayerSize.Size != global::PlayerSize.Big) { NearHint(); return; }
+        // Any size can break it by jumping onto it; Big just has a wider reach.
         if (fallSpeed < minFallSpeed) return;
         var p = Player.transform.position; p.y = 0;
         var h = transform.position; h.y = 0;

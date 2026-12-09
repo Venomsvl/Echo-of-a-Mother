@@ -69,6 +69,7 @@ public class PlayerController : MonoBehaviour
         audioSource = gameObject.AddComponent<AudioSource>();
         audioSource.playOnAwake = false;
         if (cameraTransform == null && Camera.main != null) cameraTransform = Camera.main.transform;
+        if (!GetComponent<PlayerHealth>()) gameObject.AddComponent<PlayerHealth>();
         standHeight = controller.height;
         standCenter = controller.center;
         mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");

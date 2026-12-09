@@ -175,16 +175,43 @@ public class Boss : Objective
         }
         else
         {
-            // Slow homing pulse.
-            var orb = projectileVisual ? Instantiate(projectileVisual) : CreateOrb(kind == Kind.Drone ? new Color(1f, 0.25f, 0.3f) : new Color(1f, 0.7f, 0.2f));
-            orb.transform.position = body.position + Vector3.up * (kind == Kind.Drone ? -0.5f : 1.2f);
-            for (float t = 0; t < 5f && orb; t += Time.deltaTime)
+            // Telegraphed shot: the orb charges up under the boss (growing, brightening), then flies
+            // in a STRAIGHT line at where Clara was. Sidestep it, or duck under it (crawl / shrink).
+            var color = kind == Kind.Drone ? new Color(1f, 0.25f, 0.3f) : new Color(1f, 0.7f, 0.2f);
+            var orb = projectileVisual ? Instantiate(projectileVisual) : CreateOrb(color);
+            Vector3 Muzzle() => body.position + Vector3.up * (kind == Kind.Drone ? -0.7f : 1.2f);
+            float charge = 0.9f;
+            for (float t = 0; t < charge && orb; t += Time.deltaTime)
             {
-                var aim = Player.transform.position + Vector3.up * 0.5f * Player.transform.localScale.y;
-                orb.transform.position = Vector3.MoveTowards(orb.transform.position, aim, Time.deltaTime * 5f);
-                if (Vector3.Distance(orb.transform.position, aim) < 0.4f + 0.3f * Player.transform.localScale.y)
+                orb.transform.position = Muzzle();
+                orb.transform.localScale = Vector3.one * Mathf.Lerp(0.1f, 0.5f, t / charge);
+                yield return null;
+            }
+            if (!orb || !Player) yield break;
+            var start = Muzzle();
+            var aimAt = Player.transform.position + Vector3.up * 0.9f * Player.transform.localScale.y + Player.Velocity * 0.15f;
+            var dirShot = (aimAt - start).normalized;
+            const float speed = 11f;
+            int mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
+            for (float t = 0; t < 4f && orb; t += Time.deltaTime)
+            {
+                var from = orb.transform.position;
+                var step = dirShot * speed * Time.deltaTime;
+                bool wall = false;
+                if (t > 0.15f) // clear of the boss's own body first
+                    foreach (var rh in Physics.RaycastAll(from, dirShot, step.magnitude, mask, QueryTriggerInteraction.Ignore))
+                        if (!rh.transform.IsChildOf(transform) && !rh.transform.IsChildOf(Player.transform)) { wall = true; break; }
+                if (wall) break; // hit a wall or cover
+                orb.transform.position = from + step;
+                // Hit test against Clara's body: lower when crawling, smaller when Small.
+                float sc = Player.transform.localScale.y;
+                float h = (Player.Crawling ? 0.35f : 0.9f) * sc;
+                var c = Player.transform.position + Vector3.up * h;
+                float reach = 0.3f + (Player.Crawling ? 0.2f : 0.3f) * sc;
+                var closest = Vector3.Distance(orb.transform.position, c);
+                if (closest < reach)
                 {
-                    var dir = aim - body.position; dir.y = 0;
+                    var dir = dirShot; dir.y = 0;
                     Hit(dir.normalized, 6f);
                     break;
                 }
@@ -199,10 +226,11 @@ public class Boss : Objective
     {
         if (Time.time - lastHit < 1.2f) return;
         lastHit = Time.time;
-        Player.AddImpulse(dir * force + Vector3.up * force * 0.6f);
-        if (PlayerSize) PlayerSize.StealCell();
-        CameraShake.Add(0.4f);
-        Rumble.Pulse(0.6f, 0.4f, 0.2f);
+        var knock = dir * force + Vector3.up * force * 0.6f;
+        var hp = Player.GetComponent<PlayerHealth>();
+        if (hp) hp.Damage(1, knock);
+        else { Player.AddImpulse(knock); CameraShake.Add(0.4f); }
+        if (kind == Kind.Stalker && PlayerSize) PlayerSize.StealCell(); // Ripjaw also snatches an energy cell
     }
 
     static GameObject CreateOrb(Color c)

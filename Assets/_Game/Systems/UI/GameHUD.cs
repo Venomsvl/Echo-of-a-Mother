@@ -12,7 +12,7 @@ public class GameHUD : MonoBehaviour
     public SizeDevice device;
 
     static GameHUD instance;
-    Image[] cells;
+    Image[] cells, hearts;
     Image refill;
     TextMeshProUGUI sizeLabel, promptLabel, hintLabel;
     CanvasGroup hintGroup, rootGroup;
@@ -54,6 +54,15 @@ public class GameHUD : MonoBehaviour
         {
             var c = Rect("Cell" + i, panel, new Vector2(0, 0.5f), new Vector2(24 + i * 46, -16), new Vector2(36, 36));
             cells[i] = c.gameObject.AddComponent<Image>();
+        }
+        // Health hearts, just above the energy panel.
+        var hp = Rect("Health", transform, new Vector2(0, 0), new Vector2(60, 160), new Vector2(300, 40));
+        hearts = new Image[5];
+        for (int i = 0; i < hearts.Length; i++)
+        {
+            var hr = Rect("Heart" + i, hp, new Vector2(0, 0.5f), new Vector2(14 + i * 40, 0), new Vector2(24, 24));
+            hr.localRotation = Quaternion.Euler(0, 0, 45);   // a little diamond "heart" pip
+            hearts[i] = hr.gameObject.AddComponent<Image>();
         }
         var bar = Rect("Refill", panel, new Vector2(0, 0.5f), new Vector2(24, -42), new Vector2(220, 6));
         refill = bar.gameObject.AddComponent<Image>();
@@ -143,6 +152,15 @@ public class GameHUD : MonoBehaviour
             cells[i].rectTransform.localScale = Vector3.one * (on ? 1f : 0.8f);
         }
         refill.fillAmount = device.Cells >= device.maxCells ? 0f : device.RefillProgress;
+        var health = PlayerHealth.I;
+        for (int i = 0; i < hearts.Length; i++)
+        {
+            bool on = health && i < health.Hearts;
+            hearts[i].gameObject.SetActive(health && i < health.maxHearts);
+            hearts[i].color = on ? new Color(1f, 0.3f, 0.38f) : new Color(1f, 1f, 1f, 0.15f);
+            float pulse = on && health.Hearts == 1 ? 1f + Mathf.Sin(Time.time * 8f) * 0.12f : 1f;
+            hearts[i].rectTransform.localScale = Vector3.one * (on ? pulse : 0.8f);
+        }
         sizeLabel.text = device.Size.ToString().ToUpper();
         sizeLabel.color = device.Size == PlayerSize.Small ? new Color(0.45f, 0.8f, 1f)
                         : device.Size == PlayerSize.Big ? new Color(1f, 0.62f, 0.3f) : Color.white;

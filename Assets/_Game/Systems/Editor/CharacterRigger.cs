@@ -149,6 +149,11 @@ public static class CharacterRigger
             weights[i] = r;
         }
 
+        // Refit the arm joints to Woman_01: her jacket makes her torso wider than the template's, so
+        // the template shoulders sit inside her body and her arms would swing into it. Move each
+        // upper arm out by the torso-width difference, and stretch the forearm/hand to her arm span.
+        string refit = RefitArms(bones, srcPos, tv, tb.center.x, H);
+
         // Remove the template's own meshes, keep its skeleton + humanoid Animator.
         foreach (var smr in tmpl.GetComponentsInChildren<SkinnedMeshRenderer>(true)) Object.DestroyImmediate(smr.gameObject.transform.childCount == 0 ? (Object)smr.gameObject : smr);
         var body = new GameObject("Clara_Body");
@@ -169,7 +174,30 @@ public static class CharacterRigger
         PrefabUtility.SaveAsPrefabAsset(tmpl, ClaraPrefab);
         Object.DestroyImmediate(tmpl);
         var counts = string.Join(" ", Enumerable.Range(0, 6).Select(k => PartNames[k] + ":" + parts.Count(x => x == k)));
-        return $"Clara: {rawV.Length} -> {tv.Count} verts, {tt.Count / 3} tris, yaw {bestYaw}, fit err {bestErr / H:P1} of height, parts {counts}";
+        return $"Clara ({refit}): {rawV.Length} -> {tv.Count} verts, {tt.Count / 3} tris, yaw {bestYaw}, fit err {bestErr / H:P1} of height, parts {counts}";
+    }
+
+    static string RefitArms(List<Transform> bones, List<Vector3> src, List<Vector3> dst, float cx, float H)
+    {
+        Transform Bone(string end) => bones.FirstOrDefault(b => b && b.name.EndsWith(end));
+        var lArm = Bone("LeftArm"); var rArm = Bone("RightArm");
+        if (!lArm || !rArm) return "no arms";
+        float shoulderY = (lArm.position.y + rArm.position.y) * 0.5f;
+        float HalfWidth(List<Vector3> pts, float y, float band) =>
+            pts.Where(p => Mathf.Abs(p.y - y) < band).Select(p => Mathf.Abs(p.x - cx)).DefaultIfEmpty(0f).Max();
+        float sliceY = shoulderY - H * 0.12f;
+        float tTorso = HalfWidth(src, sliceY, H * 0.025f), wTorso = HalfWidth(dst, sliceY, H * 0.025f);
+        float tSpan = src.Max(p => Mathf.Abs(p.x - cx)), wSpan = dst.Max(p => Mathf.Abs(p.x - cx));
+        float delta = Mathf.Clamp(wTorso - tTorso, 0f, H * 0.08f) + H * 0.008f;
+        float extra = Mathf.Clamp(wSpan - tSpan - delta, -H * 0.05f, H * 0.08f);
+        foreach (var (side, arm, fore, hand) in new[] { ("Left", lArm, Bone("LeftForeArm"), Bone("LeftHand")), ("Right", rArm, Bone("RightForeArm"), Bone("RightHand")) })
+        {
+            float s = Mathf.Sign(arm.position.x - cx);
+            arm.position += Vector3.right * s * delta;
+            if (fore) fore.position += Vector3.right * s * extra * 0.5f;
+            if (hand) hand.position += Vector3.right * s * extra * 0.5f;
+        }
+        return $"arms out {delta / H:P1}, span {extra / H:P1}";
     }
 
     // ------------------------------------------------------------------ Adam

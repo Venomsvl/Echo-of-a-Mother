@@ -62,6 +62,7 @@ public class RoomDirector : MonoBehaviour
             if (i < objectiveMusic.Length && objectiveMusic[i]) Game.I.PlayMusic(objectiveMusic[i], musicVolume);
             o.BeginObjective();
             current = o;
+            if (PlayerHealth.I) PlayerHealth.I.SetCheckpoint(PlayerHealth.I.transform.position, PlayerHealth.I.transform.rotation);
             string hint = i < objectiveHints.Length ? objectiveHints[i] : null;
             if (!string.IsNullOrEmpty(hint)) GameHUD.Hint(Format(hint), 7f);
             float nag = 0;

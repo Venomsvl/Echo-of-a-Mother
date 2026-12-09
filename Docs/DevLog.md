@@ -299,3 +299,34 @@ For each room it:
   - Room 1's vent is now a crawl-height duct (0.95 m opening), and crawling inside counts. Room 3's mouse-hole is still shrink-only.
 - **Title and creator text** sit further in from the left edge.
 - **Tested in play mode:** Title margin; creator options; Home with both new characters animating; crawl pose in Room 1; zones, prompts and hints.
+
+### Step 22: Health, a fair Warden-7 fight, reachable nodes, Clara's arms, Adam as supplied
+- **Health** (`Player/PlayerHealth.cs`).
+  - Clara has 5 hearts, shown on the HUD above the energy cells.
+  - A hit costs a heart, knocks her back and makes her flicker, invulnerable, for 1.3 s.
+  - Hearts slowly regenerate after 7 s without damage.
+  - At zero she's knocked down and gets up at the start of the current objective. Boss progress is kept.
+  - Bosses used to only steal an energy cell, so a hit seemed to do nothing.
+- **Dodgeable shots** (`Boss.cs`).
+  - Warden-7's orb now charges for 0.9 s under the drone, then flies in a straight line at where Clara was. It no longer homes in.
+  - Walls and furniture stop it. Sidestep it, or duck under it by crawling or shrinking.
+- **Nodes you can reach and break.**
+  - Unity's cylinder primitive carries a capsule collider. Flattened into a floor pad, it became an invisible 1.2 m ball, so Clara couldn't stand on a node.
+  - `BuildKit.Prim` now gives cylinders a convex mesh collider that matches the visible shape.
+  - Room 1's arena, its 3 power nodes and its exit portal were partly placed on the backdrop ground plane outside the lab's walls. They're now chosen only from the lab's own floor.
+  - A node breaks if Clara jumps onto it at any size, or presses Interact next to it.
+- **Room 1 story.**
+  - The vent holds the lab's power switch.
+  - Flipping it wakes Warden-7.
+  - The hint explains how to dodge and how to break the nodes.
+- **Clara's arms** (`Player/ArmSpace.cs`).
+  - Woman_01 is a static sculpt (her T-pose has no skeleton), bound to the old Ch22 skeleton. The shared animations were made for a slimmer body, so her hanging arms sank into her padded jacket.
+  - The rigger now moves the upper-arm joints out to her real shoulders.
+  - ArmSpace swings hanging arms a few degrees outward after the animation runs.
+- **Adam** is used as supplied, without the added scarf. The story lines now mention his blue jacket.
+  - His download has texture coordinates but no texture image, so the face paint and print details aren't in the files.
+- **Tested in play mode:**
+  - Shots cost hearts when Clara stands in the open.
+  - Clara stands on a node pad (y 0.01) and smashing a node by landing works.
+  - All 3 nodes and the exit are on the lab floor.
+  - Clara's arms hang clear of her jacket.
