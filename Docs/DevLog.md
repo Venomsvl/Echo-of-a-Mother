@@ -448,3 +448,25 @@ For each room it:
 - **Room 3** is back in the courtyard, renamed "The Stopped Courtyard". Adam starts well away from the hatch box and never hides near it.
 - **Energy cores removed.** The size device refills on its own.
 - **Falling out of the world** puts Clara back at the last checkpoint.
+
+## Step 29: The fort's castle, keycard and TV; a longer jungle
+
+- **Raptors face forward.** Their model is authored head-to-−Z. All 7 are turned 180° inside their steered root (head·forward = 1.00 for each).
+- **The jungle is longer and harder.** Four stages instead of two:
+  1. A Big plate with a raptor guarding it.
+  2. A hollow log raptor nest: crawl or shrink inside, which wakes two raptors.
+  3. A sunken stone: hold it down Big for 6 seconds while the pack attacks.
+  4. Skullcrusher, now with 5 trees, faster and attacking more often, plus a 3-raptor pack.
+  The outro now finds Adam's sneaker.
+- **Fort gate (`KeypadLock`).**
+  - A cardboard castle wall now spans the whole fort, with a door. A keypad panel is mounted flat on the wall beside the door, with a card reader.
+  - The keypad stays dead until Clara swipes **Warden-7's keycard** from Room 1. The swipe also switches on **Adam's TV**.
+  - The TV flashes a 4-digit password with decoys mixed in; only the **blue** numbers count. A wrong code buzzes and the TV scrambles a new password.
+  - Input: number keys, mouse, or gamepad (stick plus A).
+- **The Shadow.**
+  - Its shockwave is now a LineRenderer ring raycast onto the floor, so it follows every bump instead of slicing through raised mattresses.
+  - In the second half of the fight it double-slams and throws shadow orbs.
+  - **Adam's toy robot** (`ShadowToy`, the Use key) makes it reel back, stunned for 4 seconds, with an 8-second recharge.
+  - In the reveal, the robot brings the Shadow back to Clara.
+- **Fort camera.** Clutter is on the CameraIgnore layer, and cutscene shots are pulled wider.
+- **Credits:** "Story, design & direction: Lana and Siraj".

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Animations;
+using TMPro;
 using UnityEngine;
 using static BuildKit;
 
@@ -172,6 +173,14 @@ public static class GameBuilder
         Normalize(g, height);
         foreach (var r in g.GetComponentsInChildren<SkinnedMeshRenderer>()) { r.updateWhenOffscreen = true; }
         return g;
+    }
+
+    static Bounds Bounds(GameObject g)
+    {
+        var rs = g.GetComponentsInChildren<Renderer>();
+        if (rs.Length == 0) return new Bounds(g.transform.position, Vector3.zero);
+        var b = rs[0].bounds; foreach (var x in rs) b.Encapsulate(x.bounds);
+        return b;
     }
 
     static void Normalize(GameObject g, float height)
@@ -1079,6 +1088,26 @@ public static class GameBuilder
             Prim(PrimitiveType.Cylinder, "Log", barrier, barrierPos + Vector3.up * (0.35f + i * 0.62f), new Vector3(0.6f, 3.5f, 0.6f), wood, true, new Vector3(0, r.yaw, 90));
         plate.door = barrier; plate.doorOffset = Vector3.down * 3.2f;
 
+        // Longer: the raptor nest off to the left. Crawl through a hollow log into the nest (raptors wake),
+        // then hold a sunken stone down for 6 seconds as Big Clara while the pack tries to drag you off it.
+        var logAt = Near(r, r.spawn + r.Fwd * 8f - r.Right * 15f);
+        var hollow = Group("HollowLog", r.root); hollow.position = logAt;
+        var tE = new Vector3(0, r.yaw, 0);
+        const float logLen = 7f;
+        Prim(PrimitiveType.Cube, "LogWallL", hollow, logAt - r.Right * 0.85f + Vector3.up * 0.8f, new Vector3(0.4f, 2.2f, logLen), wood, true, tE);
+        Prim(PrimitiveType.Cube, "LogWallR", hollow, logAt + r.Right * 0.85f + Vector3.up * 0.8f, new Vector3(0.4f, 2.2f, logLen), wood, true, tE);
+        Prim(PrimitiveType.Cube, "LogRoof", hollow, logAt + Vector3.up * 1.35f, new Vector3(2.1f, 0.5f, logLen), wood, true, tE);
+        foreach (var e in new[] { -1f, 1f }) Prim(PrimitiveType.Cylinder, "LogRing", hollow, logAt + r.Fwd * (e * logLen / 2) + Vector3.up * 0.8f, new Vector3(2.4f, 0.15f, 2.4f), Mat("Jungle_LogEnd", new Color(0.55f, 0.4f, 0.25f), 0.2f), false, new Vector3(90, r.yaw, 0));
+        var eggM = Mat("Raptor_Egg", new Color(0.85f, 0.82f, 0.7f), 0.5f, 0f, new Color(0.25f, 0.2f, 0.1f));
+        for (int i = 0; i < 3; i++) Prim(PrimitiveType.Sphere, "Egg", hollow, logAt + r.Fwd * (logLen / 2 - 0.9f) + r.Right * (i - 1) * 0.35f + Vector3.up * 0.2f, new Vector3(0.28f, 0.36f, 0.28f), eggM, false);
+        var nest = AddZone(r, logAt + r.Fwd * (logLen / 2 - 1.2f), "RaptorNest", SizeZone.Need.Small, new Vector3(1.4f, 1.2f, 1.6f));
+        nest.crawlCounts = true;
+        nest.transform.rotation = Quaternion.Euler(0, r.yaw, 0);
+        var holdPos = Near(r, r.spawn + r.Fwd * 20f - r.Right * 18f);
+        Prim(PrimitiveType.Cylinder, "SunkenStone", r.root, holdPos + Vector3.up * 0.06f, new Vector3(3f, 0.12f, 3f), Mat("Plate_Glow", new Color(0.4f, 0.38f, 0.33f), 0.2f, 0f, new Color(1f, 0.6f, 0.2f) * 0.6f));
+        var hold = AddZone(r, holdPos, "SunkenStone", SizeZone.Need.Big, new Vector3(3.2f, 4f, 3.2f), 6f);
+        PointLight(r.root, holdPos + Vector3.up * 1.5f, new Color(1f, 0.6f, 0.2f), 1.5f, 5f);
+
         // The jungle boss: a real animated dinosaur from the PBR Animated Dinosaurs pack if it's
         // imported, else Ripjaw built from primitives (a stylized raptor).
         var arena = Ahead(r, 17f);
@@ -1101,7 +1130,7 @@ public static class GameBuilder
         foreach (var x in new[] { -0.35f, 0.35f }) Prim(PrimitiveType.Capsule, "Leg", rip, arena + new Vector3(x, 0.6f, -0.1f), new Vector3(0.35f, 0.65f, 0.35f), hide, false);
         rip.rotation = Quaternion.Euler(0, r.yaw + 180f, 0);
         }
-        var trees = Spread(r.open.Where(p => (p - arena).magnitude < 11f && (p - arena).magnitude > 3f).ToList(), 4, arena, 3.5f)
+        var trees = Spread(r.open.Where(p => (p - arena).magnitude < 11f && (p - arena).magnitude > 3f).ToList(), 5, arena, 3.2f)
             .Select((p, i) => AddProp(r, p, "DeadTree" + (i + 1), "tree", arena)).ToArray();
         var bc = rip.gameObject.AddComponent<Boss>();
         bc.kind = Boss.Kind.Stalker; bc.displayName = "RIPJAW"; bc.body = rip; bc.arenaCenter = arena; bc.arenaRadius = 9f; bc.moveSpeed = 3.6f; bc.attackInterval = 3.3f;
@@ -1114,28 +1143,32 @@ public static class GameBuilder
         }
         var bossT = rip;
         // Harder: it follows her out of the clearing over the uneven ground, moves and charges faster.
-        bc.arenaRadius = 11f; bc.leash = 2.2f; bc.snapToGround = true; bc.moveSpeed = 4.4f; bc.attackInterval = 2.5f;
+        bc.arenaRadius = 11f; bc.leash = 2.2f; bc.snapToGround = true; bc.moveSpeed = 4.8f; bc.attackInterval = 2.2f;
 
         // A raptor pack: one stalks the pressure plate, three more join the fight. They lunge, bite and circle.
         const string raptorPrefab = "Raptor_Animated_LODG_Green.prefab";
         if (DinoKit.Candidates().Any(p => p.EndsWith(raptorPrefab)))
         {
             var proto = DinoKit.MakeDinosaur(r.root, platePos, 0, out var raptorAnim, out _, raptorPrefab, 1.5f, "Assets/_Game/Characters/Dino_Raptor.controller");
-            RaptorHunter Raptor(string name, Vector3 at, Objective wake)
+            RaptorHunter Raptor(string name, Vector3 at, Objective wake, Objective stop = null)
             {
                 var root = Group(name, r.root); root.position = at;
                 var look = r.spawn - at; look.y = 0;
                 root.rotation = Quaternion.LookRotation(look.sqrMagnitude > 0.01f ? look : r.Fwd);
                 var body = UnityEngine.Object.Instantiate(proto, root);
-                body.name = "Raptor"; body.transform.localPosition = Vector3.zero; body.transform.localRotation = Quaternion.identity;
+                // The raptor model is authored facing backwards (head toward -Z): turn it to face where it runs.
+                body.name = "Raptor"; body.transform.localPosition = Vector3.zero; body.transform.localRotation = Quaternion.Euler(0, 180f, 0);
                 var home = Group(name + "_Home", r.root); home.position = at;
                 var h = root.gameObject.AddComponent<RaptorHunter>();
-                h.animator = body.GetComponentInChildren<Animator>(); h.wakeOn = wake; h.stopOn = bc; h.home = home;
+                h.animator = body.GetComponentInChildren<Animator>(); h.wakeOn = wake; h.stopOn = stop ? stop : bc; h.home = home;
                 h.hiss = Clip("Size_Blocked_Bonk");
                 root.gameObject.AddComponent<Freezable>();
                 return h;
             }
-            Raptor("Raptor_PlateGuard", Near(r, platePos + r.Right * 4f), plate);
+            Raptor("Raptor_PlateGuard", Near(r, platePos + r.Right * 4f), plate, nest);
+            Raptor("Raptor_Nest1", Near(r, logAt + r.Fwd * 6f - r.Right * 3f), nest, hold);
+            Raptor("Raptor_Nest2", Near(r, logAt + r.Fwd * 7f + r.Right * 3f), nest, hold);
+            Raptor("Raptor_Nest3", Near(r, holdPos + r.Right * 6f), hold);
             for (int i = 0; i < 3; i++)
                 Raptor("Raptor_Pack" + (i + 1), Near(r, arena + Quaternion.Euler(0, 120f * i + 40f, 0) * r.Fwd * 8f), bc);
             UnityEngine.Object.DestroyImmediate(proto);
@@ -1148,15 +1181,23 @@ public static class GameBuilder
         r.director.intro = Story("Intro", r.root,
             B("", "The portal spits her out into heat, green and noise.", 3.6f, wide),
             B("Clara", "A jungle. And those little people again... they keep running from me.", 4f, onClara));
-        r.director.objectives = new Objective[] { plate, bc };
-        r.director.objectiveHints = new[] { "Logs block the path. Grow with {Grow} and stand on the stone pressure plate to drop them. A raptor guards it: when it crouches, it's about to lunge. Sidestep!", "It can't be hurt directly, and being Big won't stop its charge. When it roars, sidestep! Topple the 4 dead trees around it (grow, then {Interact}). Its raptor pack hunts you too: when one crouches, sidestep the lunge." };
+        var onNest = ShotAt(r, "Shot_Nest", logAt, 8f, 3.5f, 150f);
+        var onStone = ShotAt(r, "Shot_Stone", holdPos, 9f, 4f, 160f);
+        r.director.objectives = new Objective[] { plate, nest, hold, bc };
+        r.director.objectiveHints = new[] {
+            "Logs block the path. Grow with {Grow} and stand on the stone pressure plate to drop them. A raptor guards it: when it crouches, it's about to lunge. Sidestep!",
+            "Something glints inside the hollow log on the left: a raptor nest. Crawl ({Crawl}) or shrink ({Shrink}) inside to reach it.",
+            "The pack is awake! Grow ({Grow}) and hold the sunken stone down for 6 seconds. If a raptor knocks you off, the count restarts.",
+            "It can't be hurt directly, and being Big won't stop its charge. When it roars, sidestep! Topple the 5 dead trees around it (grow, then {Interact}). The pack hunts you too: when one crouches, sidestep the lunge." };
         r.director.objectiveIntros = new[] {
             Story("PlateIntro", r.root, B("Clara", "Logs block the way... and that stone plate looks heavy. Heavier than me. For now.", 3.8f, onPlate)),
+            Story("NestIntro", r.root, B("", "Past the logs, a hollow trunk lies on its side. Inside, something pale. Eggs.", 3.8f, onNest), B("Clara", "Adam's shoelace is caught on the bark... he crawled in there.", 3.6f, onNest)),
+            Story("StoneIntro", r.root, B("", "Shrieks all around. The nest's owners are home.", 3f, onStone), B("Clara", "That stone in the clearing... if I hold it down, the old trail opens. Hold, Clara. Hold.", 4f, onStone)),
             Story("RipIntro", r.root, On(bossT, "", "The ground shakes. Something huge steps out of the trees.", 3f), On(bossT, "Clara", "Stay calm, Clara. When it roars, it charges. Dodge it... and those dead trees could bring it down.", 4.2f)) };
-        r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
+        r.director.objectiveMusic = new[] { null, null, Clip("Music_Room3_Boss_Chase"), Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
-            On(bossT, "", "The beast collapses under the falling trees. Something small and blue lies in the trampled grass.", 4.8f),
-            B("Clara", "Another core is missing from my belt. Who keeps taking them?", 3.4f, onClara),
+            On(bossT, "", "The beast collapses under the falling trees. In the trampled grass lies a small sneaker.", 4.8f),
+            B("Clara", "His shoe. He was here. He's running from me... why?", 3.4f, onClara),
             B("", "Every time she grows, the screen's edges stay a little darker.", 3.4f, wide));
         AddPortal(r, Near(r, arena + r.Fwd * 7f));
         Connect(r, "The Shadow slipped through another portal. Don't lose it!");
@@ -1257,25 +1298,88 @@ public static class GameBuilder
         r.director.music = Clip("Music_Room4_Fort_Lullaby");
         r.director.musicVolume = 0.45f;
 
-        var gatePos = Ahead(r, 6f);
-        var keypad = Find("Keypad", "Assets/Keypad", "Prefab");
-        var kp = keypad != null ? Spawn(keypad, r.root, gatePos + Vector3.up * 1.2f + r.Right * 1.2f, r.yaw + 180f, 1f) : null;
-        foreach (var c in kp ? kp.GetComponentsInChildren<MonoBehaviour>() : new MonoBehaviour[0]) if (c) UnityEngine.Object.DestroyImmediate(c);
-        var cardboard = Mat("Cardboard", new Color(0.72f, 0.56f, 0.38f), 0.15f);
-        var gate = Group("CardboardGate", r.root);
-        gate.position = gatePos;
-        Prim(PrimitiveType.Cube, "Gate", gate, gatePos + Vector3.up * 1.5f + r.Fwd * 0.6f, new Vector3(4f, 3f, 0.15f), cardboard, true, new Vector3(0, r.yaw, 0));
-        var gateZone = AddZone(r, gatePos, "Password", SizeZone.Need.Any, new Vector3(3f, 2.5f, 1.6f));
-        gateZone.door = gate; gateZone.doorOffset = Vector3.down * 3.2f;
+        // Small clutter shouldn't yank the camera in front of Clara.
+        int camIgnore = LayerMask.NameToLayer("CameraIgnore");
+        if (camIgnore >= 0)
+            foreach (var n in new[] { "Clutter", "PlanetMobile", "StarProjector" })
+            {
+                var g = GameObject.Find("FortScaled/Fort/" + n);
+                if (g) foreach (var t in g.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = camIgnore;
+            }
 
+        // Adam's castle wall: cardboard across the whole fort, a door in the middle, the keypad on the wall
+        // beside it. Above the cardboard, a sheer blanket you can see (Adam's TV) through but not climb.
+        var gatePos = Ahead(r, 6f);
+        Physics.SyncTransforms();
+        float L = 10f, R = 10f;
+        if (Physics.Raycast(gatePos + Vector3.up, -r.Right, out var hl, 16f, ~0, QueryTriggerInteraction.Ignore)) L = hl.distance + 0.4f;
+        if (Physics.Raycast(gatePos + Vector3.up, r.Right, out var hr, 16f, ~0, QueryTriggerInteraction.Ignore)) R = hr.distance + 0.4f;
+        var cardboard = Mat("Cardboard", new Color(0.72f, 0.56f, 0.38f), 0.15f, 0f, new Color(0.72f, 0.56f, 0.38f) * 0.25f);
+        var tape = Mat("Cardboard_Tape", new Color(0.85f, 0.8f, 0.6f), 0.4f);
+        var wallRoot = Group("CastleWall", r.root); wallRoot.position = gatePos; wallRoot.rotation = Quaternion.Euler(0, r.yaw, 0);
+        var we = new Vector3(0, r.yaw, 0);
+        const float doorW = 2.6f, wallH = 2.6f;
+        float leftW = L - doorW / 2, rightW = R - doorW / 2;
+        Prim(PrimitiveType.Cube, "WallL", wallRoot, gatePos - r.Right * (doorW / 2 + leftW / 2) + Vector3.up * wallH / 2, new Vector3(leftW, wallH, 0.2f), cardboard, true, we);
+        Prim(PrimitiveType.Cube, "WallR", wallRoot, gatePos + r.Right * (doorW / 2 + rightW / 2) + Vector3.up * wallH / 2, new Vector3(rightW, wallH, 0.2f), cardboard, true, we);
+        for (int i = -3; i <= 3; i++) if (i != 0) Prim(PrimitiveType.Cube, "Crenel", wallRoot, gatePos + r.Right * (i * 1.9f) + Vector3.up * (wallH + 0.3f), new Vector3(0.9f, 0.6f, 0.2f), cardboard, true, we);
+        Prim(PrimitiveType.Cube, "Tape", wallRoot, gatePos - r.Fwd * 0.11f + Vector3.up * (wallH - 0.25f), new Vector3(L + R, 0.12f, 0.02f), tape, false, we);
+        var gauzeMat = AssetDatabase.LoadAssetAtPath<Material>("Assets/_Game/Generated/Fort_Gauze.mat");
+        if (!gauzeMat) { gauzeMat = new Material(Shader.Find("Sprites/Default")); AssetDatabase.CreateAsset(gauzeMat, "Assets/_Game/Generated/Fort_Gauze.mat"); }
+        gauzeMat.color = new Color(1f, 0.85f, 0.95f, 0.12f);
+        var gauze = Prim(PrimitiveType.Cube, "SheerBlanket", wallRoot, gatePos + Vector3.up * (wallH + 4f), new Vector3(L + R, 8f, 0.05f), gauzeMat, true, we);
+        if (camIgnore >= 0) gauze.layer = camIgnore;
+        var gate = Group("CardboardGate", wallRoot); gate.position = gatePos;
+        Prim(PrimitiveType.Cube, "Door", gate, gatePos + Vector3.up * wallH / 2, new Vector3(doorW, wallH, 0.15f), Mat("Cardboard_Door", new Color(0.62f, 0.46f, 0.3f), 0.15f), true, we);
+        var sign = new GameObject("Sign").AddComponent<TextMeshPro>();
+        sign.transform.SetParent(gate, false); sign.transform.position = gatePos - r.Fwd * 0.1f + Vector3.up * 2f; sign.transform.rotation = Quaternion.LookRotation(r.Fwd);
+        sign.text = "ADAM'S CASTLE\n<size=70%>keep out (exept mom)</size>"; sign.fontSize = 3; sign.alignment = TextAlignmentOptions.Center; sign.color = new Color(1f, 0.95f, 0.8f); sign.outlineWidth = 0.2f; sign.outlineColor = new Color32(40, 25, 15, 255);
+        sign.rectTransform.sizeDelta = new Vector2(2.4f, 1f);
+        // The keypad, fixed flat on the wall to the right of the door, facing Clara.
+        var kpAt = gatePos + r.Right * (doorW / 2 + 0.7f) - r.Fwd * 0.12f + Vector3.up * 1.35f;
+        // A keypad panel screwed flat onto the cardboard: 12 buttons and a little green display.
+        var kpRoot = Group("Keypad", wallRoot); kpRoot.position = kpAt; kpRoot.rotation = Quaternion.Euler(0, r.yaw, 0);
+        Vector3 K(float x, float y, float z) => kpAt + r.Right * x + Vector3.up * y - r.Fwd * z;
+        Prim(PrimitiveType.Cube, "Panel", kpRoot, K(0, 0, 0.04f), new Vector3(0.5f, 0.72f, 0.08f), Mat("Keypad_Body", new Color(0.12f, 0.13f, 0.15f), 0.6f, 0.7f), false, we);
+        Prim(PrimitiveType.Cube, "Display", kpRoot, K(0, 0.25f, 0.085f), new Vector3(0.4f, 0.12f, 0.01f), Mat("Keypad_Display", Color.black, 0.9f, 0f, new Color(0.3f, 1f, 0.5f) * 1.2f), false, we);
+        var btn = Mat("Keypad_Button", new Color(0.75f, 0.75f, 0.78f), 0.5f, 0.3f, new Color(0.2f, 0.5f, 0.7f) * 0.4f);
+        for (int row = 0; row < 4; row++) for (int col = 0; col < 3; col++)
+            Prim(PrimitiveType.Cube, "Button", kpRoot, K((col - 1) * 0.13f, 0.08f - row * 0.12f, 0.095f), new Vector3(0.1f, 0.09f, 0.025f), btn, false, we);        var reader = Prim(PrimitiveType.Cube, "CardReader", kpRoot, K(0, -0.47f, 0.05f), new Vector3(0.34f, 0.1f, 0.1f), Mat("Keypad_Reader_Off", new Color(0.5f, 0.08f, 0.08f), 0.6f, 0f, new Color(1f, 0.15f, 0.1f) * 1.2f), false, we);
+        PointLight(wallRoot, kpAt - r.Fwd * 0.6f, new Color(0.5f, 0.9f, 1f), 1.5f, 3f);
+        var kpStand = Group("KeypadStand", r.root); kpStand.position = gatePos + r.Right * (doorW / 2 + 0.7f) - r.Fwd * 1f;
+
+        // Adam's TV (the big monitor on the desk at the back) shows the password.
+        TextMeshPro tvText = null;
+        var screen = UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsSortMode.None).FirstOrDefault(x => x.name == "Monitor_Screen");
+        if (screen)
+        {
+            screen.sharedMaterial = Mat("TV_Off", new Color(0.03f, 0.04f, 0.06f), 0.8f, 0f, new Color(0.05f, 0.08f, 0.12f));
+            var sb = screen.bounds;
+            var toRoom = r.spawn - sb.center; toRoom.y = 0;
+            var faceDir = Mathf.Abs(toRoom.x) > Mathf.Abs(toRoom.z) ? new Vector3(Mathf.Sign(toRoom.x), 0, 0) : new Vector3(0, 0, Mathf.Sign(toRoom.z));
+            tvText = new GameObject("TVText").AddComponent<TextMeshPro>();
+            tvText.transform.SetParent(r.root, false);
+            tvText.transform.position = sb.center + faceDir * (Vector3.Scale(sb.extents, faceDir).magnitude + 0.05f);
+            tvText.transform.rotation = Quaternion.LookRotation(-faceDir);
+            tvText.rectTransform.sizeDelta = new Vector2(Mathf.Max(sb.size.x, sb.size.z) * 0.92f, sb.size.y * 0.9f);
+            tvText.alignment = TextAlignmentOptions.Center; tvText.fontSize = 12; tvText.enableWordWrapping = true;
+            PointLight(r.root, tvText.transform.position + faceDir * 1.5f, new Color(0.5f, 0.75f, 1f), 2f, 6f);
+        }
+        var gateZone = Group("KeypadLock", r.root).gameObject.AddComponent<KeypadLock>();
+        gateZone.transform.position = gatePos;
+        gateZone.keypad = kpStand; gateZone.tv = tvText; gateZone.door = gate; gateZone.doorOffset = Vector3.down * (wallH + 0.2f);
+        gateZone.needsCard = true; gateZone.cardLamp = reader.GetComponent<Renderer>();
+        gateZone.beep = Clip("Tiny_Pop"); gateZone.buzz = Clip("Size_Blocked_Bonk"); gateZone.unlock = Clip("Energy_Pickup");
         var heart = Ahead(r, 15f);
         var towers = Spread(r.open.Where(p => (p - heart).magnitude < 11f).ToList(), 4, heart, 3.5f)
             .Select((p, i) => AddProp(r, p, "Tower" + (i + 1), "blocks", heart)).ToArray();
         var shadow = AddCharacter(r, "ShadowHuman", heart + r.Fwd * 6f, r.yaw + 180f, 4.5f);
         var bc = (shadow ? shadow : Group("Shadow", r.root).gameObject).AddComponent<Boss>();
-        bc.gameObject.AddComponent<Freezable>();
-        bc.kind = Boss.Kind.Giant; bc.displayName = "THE SHADOW"; bc.body = bc.transform; bc.arenaCenter = heart; bc.arenaRadius = 11f; bc.attackInterval = 3.6f;
+        bc.kind = Boss.Kind.Giant; bc.displayName = "THE SHADOW"; bc.body = bc.transform; bc.arenaCenter = heart; bc.arenaRadius = 11f; bc.attackInterval = 2.6f;
+        bc.mixShots = true; bc.ringSpeed = 11f; bc.muzzleHeight = 4.5f * 1.6f;
         bc.weakPoints = towers;
+        // Adam's toy robot (dropped in the courtyard) makes the Shadow reel back.
+        var toy = bc.gameObject.AddComponent<ShadowToy>(); toy.boss = bc; toy.sound = Clip("Lullaby_Hum3");
         bc.attackSound = Clip("impactSoft_heavy_002"); bc.hurtSound = Clip("Lullaby_Hum3"); bc.defeatSound = Clip("Portal_Whoosh");
         var nook = AddZone(r, Near(r, heart), "ReadingNook", SizeZone.Need.Small, new Vector3(2.5f, 2f, 2.5f));
         Prim(PrimitiveType.Cylinder, "NookGlow", r.root, nook.transform.position + Vector3.up * 0.02f, new Vector3(2.4f, 0.02f, 2.4f), Mat("Nook_Glow", Color.black, 0.5f, 0, new Color(1f, 0.85f, 0.5f) * 1.5f), false);
@@ -1286,8 +1390,9 @@ public static class GameBuilder
 
         var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 5f, 9f, 3.5f, 20f);
         var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 200f);
-        var onGate = ShotAt(r, "Shot_Gate", gatePos, 4f, 0.8f, 180f + 10f);
-        var onShadow = Shot("Shot_Shadow", r.root, heart - r.Fwd * 10f + Vector3.up * 1.5f, heart + r.Fwd * 6f + Vector3.up * 5f);
+        var onGate = ShotAt(r, "Shot_Gate", gatePos, 6f, 1.6f, 180f + 10f);
+        var onTV = screen ? Shot("Shot_TV", r.root, tvText.transform.position - tvText.transform.forward * 9f + Vector3.down * 1.5f, tvText.transform.position) : onGate;
+        var onShadow = ShotAt(r, "Shot_Shadow", heart + r.Fwd * 6f, 14f, 3.5f, 180f);
         var onNook = ShotAt(r, "Shot_Nook", nook.transform.position, 2.4f, 1.55f, 180f);
         var onFigure = ShotAt(r, "Shot_Figure", nook.transform.position + r.Fwd * 1.2f, 1.6f, 1.55f, 0f);
         r.director.intro = Story("Intro", r.root,
@@ -1295,10 +1400,10 @@ public static class GameBuilder
             B("Clara", "Our fort. We built this for his sixth birthday.", 3.4f, onClara),
             B("", "Adam's drawings hang everywhere: \"me and mom\", \"our fort\", \"mom's lab\". The last shows a tall dark figure with Mom's hair.", 5f, onClara));
         r.director.objectives = new Objective[] { gateZone, bc, nook };
-        r.director.objectiveHints = new[] { "Go to the cardboard gate.", "Grow with {Grow} and knock down the 4 toy-block towers ({Interact} up close, or land on them). Jump its shockwaves.", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
+        r.director.objectiveHints = new[] { "Adam's castle is locked. Swipe Warden-7's keycard at the keypad on the wall ({Interact}). Then watch his TV (high up at the back): only the BLUE numbers count, in order. Type them on the keypad.", "Grow with {Grow} and knock down the 4 toy-block towers ({Interact} up close). Jump its purple shockwaves. Hold up Adam's robot with {UseTool} to make it reel back. Later it slams twice and throws shadow orbs, so keep moving.", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
         r.director.objectiveIntros = new[] {
-            null,
-            Story("Password", r.root, B("", "\"Adam's castle. Password: robot.\"", 3f, onGate), B("Clara", "R... O... B... O... T.", 2.6f, onGate), B("", "The Shadow rises over the fort.", 3f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)),
+            Story("CastleIntro", r.root, B("", "A cardboard wall: \"ADAM'S CASTLE. Keep out (exept mom).\" A dead keypad is taped beside the door, with a card slot.", 4f, onGate), B("Clara", "A card slot... Warden-7's keycard. Let's see if it opens a six-year-old's castle.", 3.8f, onClara), B("", "Across the fort sits his old TV, dark for now.", 3f, onTV), B("Clara", "He always hid the real password among fake ones. Only the blue ones, right, Adam?", 3.6f, onClara)),
+            Story("Password", r.root, B("", "The door drops flat. Behind it, the Shadow rises over the fort.", 3.4f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)),
             Story("Gap", r.root, B("", "The Shadow curls around the heart of the fort. A gap opens in the blankets.", 4f, onNook)) };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room4_Shadow_Minor"), Clip("Music_Room4_Fort_Lullaby") };
 
@@ -1313,6 +1418,7 @@ public static class GameBuilder
             B("Clara", "...I hurt you. I came all this way to save you, and I hurt you.", 4f, onClara),
             B("", "The only way to undo it is to destroy the device. Time rewinds to that night. She will forget everything. Even the vision.", 5.6f, onClara),
             B("Clara", "(to the Shadow) He was never the danger. I was the one who stopped listening.", 5f, onFigure),
+            B("", "She holds up Adam's little robot. The Shadow stops... and slowly comes back to her, the way a shadow should.", 5f, onFigure),
             B("", "She chooses it.", 2.8f, wide));
         reveal.fadeOutAtEnd = true;
         reveal.beats[1].onBeat = new UnityEngine.Events.UnityEvent();

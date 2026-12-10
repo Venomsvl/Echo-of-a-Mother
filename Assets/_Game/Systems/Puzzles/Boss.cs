@@ -42,7 +42,9 @@ public class Boss : Objective
     public Animator animator;          // optional: "Speed" float, "Attack"/"Roar"/"Hurt"/"Die" triggers
     public float contactRange = 1.4f;  // how close counts as a bite
     public bool chargeAttack;          // roar, then a straight charge Clara can sidestep
-    public float leash = 1f;           // how far past the arena it will follow her (x arenaRadius)
+    public float leash = 1f;
+    public bool mixShots;              // Giant: shadow orbs between slams in the second half of the fight
+    public float ringSpeed = 9f, muzzleHeight = 3.5f;           // how far past the arena it will follow her (x arenaRadius)
     public bool snapToGround;          // walk on uneven ground (jungle) instead of a flat plane
     bool charging;
     Vector3 lastPos;
@@ -75,6 +77,29 @@ public class Boss : Objective
     {
         active = true;
         Game.I.ShowBoss(displayName, 1f);
+    }
+
+    /// <summary>Something it fears (Adam's robot): it reels back and can't attack for a while.</summary>
+    public void Repel(Vector3 from, float seconds)
+    {
+        stun = Mathf.Max(stun, seconds);
+        attackTimer = Mathf.Max(attackTimer, seconds);
+        if (kind == Kind.Giant) StartCoroutine(Reel(from));
+    }
+
+    IEnumerator Reel(Vector3 from)
+    {
+        var away = body.position - from; away.y = 0; away = away.sqrMagnitude > 0.01f ? away.normalized : -body.forward;
+        Vector3 a = body.position, b = arenaCenter + Vector3.ClampMagnitude(a + away * 3f - arenaCenter, arenaRadius * 0.8f); b.y = a.y;
+        var s0 = body.localScale;
+        for (float t = 0; t < 0.6f; t += Time.deltaTime)
+        {
+            float k = t / 0.6f;
+            body.position = Vector3.Lerp(a, b, Mathf.SmoothStep(0, 1, k));
+            body.localScale = s0 * (1f - Mathf.Sin(k * Mathf.PI) * 0.15f); // flinches smaller
+            yield return null;
+        }
+        body.localScale = s0;
     }
 
     void OnHurt()
@@ -247,30 +272,61 @@ public class Boss : Objective
         }
         if (kind == Kind.Giant)
         {
-            // Telegraphed slam: a ring that expands from the giant's feet. Jump over it.
-            CameraShake.Add(0.5f);
-            var ring = CreateRing(new Color(0.55f, 0.3f, 1f));
-            var c = body.position; c.y = arenaCenter.y + 0.05f;
-            for (float r = 0.5f; r < arenaRadius * 1.3f; r += Time.deltaTime * 9f)
-            {
-                ring.transform.position = c;
-                ring.transform.localScale = new Vector3(r * 2, 0.05f, r * 2);
-                if (Player)
-                {
-                    var pp = Player.transform.position; var flat = pp - c; flat.y = 0;
-                    if (Mathf.Abs(flat.magnitude - r) < 0.6f && Player.IsGrounded && pp.y - c.y < 0.6f) Hit(flat.normalized, 9f);
-                }
-                yield return null;
-            }
-            Destroy(ring);
+            giantAttacks++;
+            int left = 0; foreach (var n in weakPoints) if (n && !n.Done) left++;
+            bool lateFight = left <= weakPoints.Length / 2;
+            // Later in the fight it mixes in shadow orbs, and slams twice in a row.
+            if (mixShots && lateFight && giantAttacks % 2 == 0) { yield return FireOrb(); yield break; }
+            StartCoroutine(SlamRing());
+            if (lateFight) { yield return new WaitForSeconds(0.8f); StartCoroutine(SlamRing()); }
+            yield break;
         }
-        else
+        yield return FireOrb();
+    }
+
+    int giantAttacks;
+
+    /// <summary>A shockwave that rolls out from the giant's feet, drawn ON the floor (it follows every
+    /// bump and step). Jump over it.</summary>
+    IEnumerator SlamRing()
+    {
+        CameraShake.Add(0.5f);
+        var go = new GameObject("Shockwave");
+        var line = go.AddComponent<LineRenderer>();
+        line.loop = true; line.positionCount = 72; line.useWorldSpace = true;
+        line.startWidth = line.endWidth = 0.32f;
+        line.material = Glow(new Color(0.55f, 0.3f, 1f));
+        line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        int mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
+        var c = body.position;
+        for (float r = 0.5f; r < arenaRadius * 1.3f; r += Time.deltaTime * ringSpeed)
+        {
+            for (int i = 0; i < 72; i++)
+            {
+                float a = i / 72f * Mathf.PI * 2f;
+                var p = new Vector3(c.x + Mathf.Cos(a) * r, arenaCenter.y, c.z + Mathf.Sin(a) * r);
+                foreach (var h in Physics.RaycastAll(p + Vector3.up * 5f, Vector3.down, 10f, mask, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+                    if (!h.transform.IsChildOf(transform)) { p.y = h.point.y; break; }
+                line.SetPosition(i, p + Vector3.up * 0.08f);
+            }
+            if (Player)
+            {
+                var pp = Player.transform.position; var flat = pp - c; flat.y = 0;
+                if (Mathf.Abs(flat.magnitude - r) < 0.6f && Player.IsGrounded) Hit(flat.normalized, 9f);
+            }
+            yield return null;
+        }
+        Destroy(go);
+    }
+
+    IEnumerator FireOrb()
+    {
         {
             // Telegraphed shot: the orb charges up under the boss (growing, brightening), then flies
             // in a STRAIGHT line at where Clara was. Sidestep it, or duck under it (crawl / shrink).
-            var color = kind == Kind.Drone ? new Color(1f, 0.25f, 0.3f) : new Color(1f, 0.7f, 0.2f);
+            var color = kind == Kind.Drone ? new Color(1f, 0.25f, 0.3f) : kind == Kind.Giant ? new Color(0.55f, 0.3f, 1f) : new Color(1f, 0.7f, 0.2f);
             var orb = projectileVisual ? Instantiate(projectileVisual) : CreateOrb(color);
-            Vector3 Muzzle() => body.position + Vector3.up * (kind == Kind.Drone ? -0.7f : 1.2f);
+            Vector3 Muzzle() => body.position + Vector3.up * (kind == Kind.Drone ? -0.7f : kind == Kind.Giant ? muzzleHeight : 1.2f);
             float charge = 0.9f;
             for (float t = 0; t < charge && orb; t += Time.deltaTime)
             {
