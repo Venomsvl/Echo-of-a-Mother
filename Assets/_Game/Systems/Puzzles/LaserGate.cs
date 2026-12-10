@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>
 /// A security gate of laser beams across a corridor. Beams sweep up and down on their own timings;
 /// touching one costs a heart and knocks Clara back. Low beams are jumped, high ones crawled or
-/// shrunk under; the sweeping ones need timing (or the Chrono-Amber, once she has it).
+/// shrunk under; the sweeping ones need timing (or the Stasis Beam, once she has it).
 /// </summary>
 public class LaserGate : MonoBehaviour
 {

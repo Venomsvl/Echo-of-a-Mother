@@ -7,9 +7,8 @@ public enum Tool { None = 0, Grapple = 1, Freeze = 2 }
 
 /// <summary>
 /// The tools Clara earns along the way, one per room, each needed to get through the next:
-/// - Grapple Glove (built from Warden-7's wreck, Room 1): aim at a glowing hook and pull yourself up to it.
-/// - Chrono-Amber (found in Ripjaw's den, Room 2): freeze a moving thing (a laser, the thief, a boss) for a few seconds.
-/// Use Tool fires the current one at whatever's nearest the middle of the screen; Switch Tool swaps.
+/// - Stasis Beam (built from Warden-7's wreck, Room 1): freeze a moving thing (a laser fence, the thief, a boss) for a few seconds.
+/// The Grapple Glove was cut (it never handled well): granting or owning it is ignored.
 /// </summary>
 public class ToolBelt : MonoBehaviour
 {
@@ -18,18 +17,20 @@ public class ToolBelt : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetRun() => owned = Tool.None;
 
     public static bool Has(Tool t) => (owned & t) != 0;
-    public static void Own(Tool tools) => owned |= tools;
+    public static void Own(Tool tools) => owned |= tools & ~Tool.Grapple;
     public static void ResetTools() { owned = Tool.None; if (I) I.current = Tool.None; }
     public static void Grant(Tool t)
     {
+        t &= ~Tool.Grapple;
+        if (t == Tool.None) return;
         bool isNew = !Has(t);
         owned |= t;
         if (I) I.current = t;
         if (isNew) GameHUD.Hint(RoomDirector.Format(t == Tool.Grapple
             ? "NEW TOOL: Grapple Glove. Aim at a glowing hook and press {UseTool} to pull yourself up to it."
-            : "NEW TOOL: Chrono-Amber. Aim at something moving and press {UseTool} to freeze it in time. {SwitchTool} swaps tools."), 8f);
+            : "NEW TOOL: Stasis Beam. Face something moving (like a laser fence) and press {UseTool} to freeze it for 5 seconds."), 9f);
     }
-    public static string Name(Tool t) => t == Tool.Grapple ? "Grapple Glove" : t == Tool.Freeze ? "Chrono-Amber" : "";
+    public static string Name(Tool t) => t == Tool.Grapple ? "Grapple Glove" : t == Tool.Freeze ? "Stasis Beam" : "";
 
     public Tool current;
     public Component Target { get; private set; }
@@ -105,7 +106,7 @@ public class ToolBelt : MonoBehaviour
         if (locked || busy || !GameInput.UseTool.WasPressedThisFrame()) return;
         if (!Target) { GameHUD.Hint(current == Tool.Grapple ? "Nothing to grapple to. Look at a glowing hook." : "Nothing to freeze. Look at something moving.", 2f); return; }
         if (current == Tool.Grapple) StartCoroutine(Grapple((GrappleAnchor)Target));
-        else if (freezeCooldown > 0) GameHUD.Hint("The Chrono-Amber is still recharging...", 1.5f);
+        else if (freezeCooldown > 0) GameHUD.Hint("The Stasis Beam is still recharging...", 1.5f);
         else StartCoroutine(FreezeShot((Freezable)Target));
     }
 

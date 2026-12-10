@@ -43,8 +43,8 @@ public class TitleScreen : MonoBehaviour
         var list = UIKit.Rect("Menu", main, 0f, 0.5f, new Vector2(240, -10), new Vector2(900, 400), new Vector2(0f, 1f));
         mainMenu = list.gameObject.AddComponent<MenuList>();
         mainMenu.moveSound = moveSound; mainMenu.submitSound = submitSound;
-        if (Game.SavedProgress >= 2)
-            mainMenu.Add("Continue  <size=60%><alpha=#99>" + Game.FlowNames[Game.SavedProgress] + "</size>", () => StartCoroutine(StartGame(Game.SavedProgress)));
+        int resume = Mathf.Max(1, Game.SavedProgress); // always offered: with no save yet it starts at Home
+        mainMenu.Add("Continue  <size=60%><alpha=#99>" + Game.FlowNames[resume] + "</size>", () => StartCoroutine(StartGame(resume)));
         mainMenu.Add("New Game", () => { PlayerPrefs.SetInt("ShrinkGrow.Progress", 0); PlayerPrefs.Save(); StartCoroutine(StartGame(1)); });
         mainMenu.Add("Customize Clara", () => SetCustomize(true));
         mainMenu.Add("Quit", Quit);

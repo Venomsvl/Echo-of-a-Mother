@@ -3,7 +3,7 @@ using UnityEngine;
 /// <summary>
 /// The thing Clara earns at the end of a room, as an object in the world: it appears (at the boss's
 /// wreck), glows and bobs, the objective marker points at it, and walking into it picks it up.
-/// Tools (Grapple Glove, Chrono-Amber) are added to her belt; keepsakes (Adam's toy robot) just tell the story.
+/// Tools (the Stasis Beam) are added to her belt; keepsakes (Adam's toy robot) just tell the story.
 /// </summary>
 public class ToolPickup : MonoBehaviour
 {

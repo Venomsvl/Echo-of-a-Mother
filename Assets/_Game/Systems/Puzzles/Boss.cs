@@ -128,7 +128,7 @@ public class Boss : Objective
     void Update()
     {
         if (!active || !Player) return;
-        if (Freezable.IsFrozen(this)) return; // held in Chrono-Amber
+        if (Freezable.IsFrozen(this)) return; // held by the Stasis Beam
         stun -= Time.deltaTime;
         var target = Player.transform.position;
         switch (kind)
@@ -268,7 +268,7 @@ public class Boss : Objective
             var start = Muzzle();
             var aimAt = Player.transform.position + Vector3.up * 0.9f * Player.transform.localScale.y + Player.Velocity * 0.15f;
             var dirShot = (aimAt - start).normalized;
-            const float speed = 11f;
+            float speed = kind == Kind.Drone ? 13f : 11f;
             int mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
             for (float t = 0; t < 4f && orb; t += Time.deltaTime)
             {
@@ -278,7 +278,10 @@ public class Boss : Objective
                 if (t > 0.15f) // clear of the boss's own body first
                     foreach (var rh in Physics.RaycastAll(from, dirShot, step.magnitude, mask, QueryTriggerInteraction.Ignore))
                         if (!rh.transform.IsChildOf(transform) && !rh.transform.IsChildOf(Player.transform)) { wall = true; break; }
-                if (wall) break; // hit a wall or cover
+                // Warden-7's bolts burn straight through the lab clutter (they used to fizzle on every
+                // ceiling strut and table): only the floor stops them. Dodge by moving or hiding Small.
+                if (kind == Kind.Drone) { if (orb.transform.position.y < arenaCenter.y - 0.1f) break; }
+                else if (wall) break; // hit a wall or cover
                 orb.transform.position = from + step;
                 // Hit test against Clara's body: lower when crawling, smaller when Small.
                 float sc = Player.transform.localScale.y;

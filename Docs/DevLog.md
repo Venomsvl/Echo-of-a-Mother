@@ -415,3 +415,15 @@ For each room it:
   - Tools show on Clara (the glove on her right hand, the amber at her belt) and on the HUD (name, button, READY when aimed at something usable).
 - **Subtitles** sit higher and narrower, so two-line captions clear the letterbox bar.
 - **Tested in play mode:** Adam follows; device pickup and wrist cuff; abduction shots; Room 1 vent, pylons, reward pickup, grapple onto the ledge and through the portal into Room 2.
+
+## Step 27: No grapple; Room 1 goes outside
+
+- **Grapple Glove removed.** It never handled well in the cramped lab. The game now ignores it if a room still lists it. Room 2's pressure plate is back on the ground.
+- **Room 1's reward is the Stasis Beam** (the freeze tool, renamed; it used to be Room 2's Chrono-Amber). When Warden-7 falls, its emitter drops by the wreck; pick it up.
+- **The airlock.** Picking it up unlocks a sliding door in the lab's outer wall. The builder finds a wall with open ground behind it. Walking through fades out and puts Clara outside.
+- **The yard puzzle outside.**
+  - A walled yard. Its only gap has a laser fence: five rows sweeping fast and out of step, too quick to run through. Freeze it with the Stasis Beam, then walk through.
+  - Inside, with room to grow at last: stand Big on the heavy plate to drop the shutter of the cage holding the exit portal.
+- **Room 2's reward** is now one of Adam's sneakers, a keepsake.
+- **Warden-7's shots** pass through lab clutter (they used to fizzle on struts and tables). Only the floor stops them, and they're a bit faster. Dodge or hide Small.
+- **Continue** is always on the title screen. It resumes the room you were last in, or starts at Home with no save. New Game clears the save.

@@ -32,6 +32,7 @@ public class RoomDirector : MonoBehaviour
     public bool resetTools;           // the start of a new run (Home)
     public bool deviceAtStart = true; // Home: false until she picks it up
     public ToolPickup reward;         // the object she picks up at the end (shows the tool/keepsake in the world)
+    public int rewardAfterObjective = -1; // play the outro and hand out the reward after this objective (more objectives follow)
     public bool autoCrawl = true;
     public UnityEvent onRoomComplete = new UnityEvent();
 
@@ -86,26 +87,34 @@ public class RoomDirector : MonoBehaviour
             }
             current = null;
             yield return new WaitForSeconds(0.6f);
+            if (i == rewardAfterObjective) yield return OutroAndReward();
         }
 
+        if (!rewarded) yield return OutroAndReward();
+        onRoomComplete?.Invoke();
+        if (exit)
+        {
+            exit.gameObject.SetActive(true);
+            if (shadowGlimpse) shadowGlimpse.Play();
+            GameHUD.Hint(Format(exitHint), 7f);
+        }
+        else if (autoAdvance) Game.I.Next();
+    }
+
+    bool rewarded;
+    IEnumerator OutroAndReward()
+    {
+        rewarded = true;
         if (music) Game.I.PlayMusic(music, musicVolume);
         if (outro) yield return outro.Play();
-        onRoomComplete?.Invoke();
         if (reward)
         {
             reward.Appear();
             GameHUD.Hint(Format(reward.findHint), 6f);
             while (!reward.PickedUp) yield return null;
+            yield return new WaitForSeconds(reward.tool != Tool.None ? 6f : 1f);
         }
         else if (rewardTool != Tool.None) ToolBelt.Grant(rewardTool);
-        if (exit)
-        {
-            exit.gameObject.SetActive(true);
-            if (shadowGlimpse) shadowGlimpse.Play();
-            if (rewardTool != Tool.None || (reward && reward.tool != Tool.None)) yield return new WaitForSeconds(7f);
-            GameHUD.Hint(Format(exitHint), 7f);
-        }
-        else if (autoAdvance) Game.I.Next();
     }
 
     /// <summary>Clara tumbles out of a portal where the last room's portal dropped her.</summary>
