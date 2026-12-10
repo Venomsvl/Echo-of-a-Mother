@@ -847,8 +847,8 @@ public static class GameBuilder
         // Warm lamp light in the living room and over the workbench.
         PointLight(r.root, FlatLiving + new Vector3(0.5f, 1.9f, -1.0f), new Color(1f, 0.82f, 0.6f), 2.2f, 7f);
         PointLight(r.root, FlatDesk + new Vector3(0f, 2.2f, 1.2f), new Color(1f, 0.88f, 0.7f), 1.6f, 5f);
-        r.director.music = Clip("Music_Room4_Fort_Lullaby");
-        r.director.musicVolume = 0.35f;
+        r.director.music = Clip("Music_Title_Main") ?? Clip("Music_Room4_Fort_Lullaby"); // the main theme, carried on from the title
+        r.director.musicVolume = 0.22f;
 
         var adamPos = Near(r, new Vector3(0.6f, 4.1f, -2.4f));
         var adam = AddCharacter(r, "AdamKid", adamPos, 90f);

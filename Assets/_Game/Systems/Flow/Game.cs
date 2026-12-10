@@ -137,9 +137,10 @@ public class Game : MonoBehaviour
         HideSubtitle();
         ShowBoss(null);
         string from = SceneManager.GetActiveScene().name;
-        // Leaving a room cuts its music at once (the new room fades its own in). The lullaby is the
-        // exception: it began at the time rewind and carries on into the Ending.
-        if (scene != "Ending") StopMusicNow();
+        // Leaving a room cuts its music at once (the new room fades its own in). Two exceptions carry on:
+        // the main theme from the title into Home, and the lullaby from the time rewind into the Ending.
+        bool carryOn = scene == "Ending" || (from == "Title" && scene == "Home");
+        if (!carryOn) StopMusicNow();
         bool travelling = from != scene && Journey.ContainsKey(scene) && scene != "Title";
         ArrivedByPortal = travelling && from != "Title" && scene != "Ending";
 

@@ -521,3 +521,9 @@ Five tracks from the team, in `Assets/_Game/Audio/Music`, imported as streamed V
   - Leaving a scene calls `Game.StopMusicNow()` at the start of `LoadRoutine`, so the old music cuts immediately instead of crossfading.
   - Loading the Ending is the exception: the lullaby from the time rewind carries on.
 - `Game.PlayMusic` gained a `loop` flag. Interrupted crossfades are stopped cleanly.
+
+## Step 35: Main theme for the title and Home
+
+- Home (the first scene) now uses `Music_Title_Main` at volume 0.22, replacing the old fort lullaby.
+- Going from the title to Home doesn't cut the music, so the main theme simply carries on (tested 6.7 s → 34.3 s, same play-through).
+- Leaving Home cuts it immediately, as with every other room.
