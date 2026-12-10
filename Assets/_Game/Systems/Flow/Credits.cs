@@ -19,24 +19,34 @@ public class Credits : MonoBehaviour
         "<i>For every parent who forgot to watch the robot walk.\nAnd sat down the next time.</i>\n\n\n\n<size=70>Thank you for playing.</size>";
     public float speed = 70f;
 
+    // Fixed in code on purpose (a field would be overridden by whatever an older scene saved).
+    const string Names = "Done by:\nLana and Siraj";
+
     public void Roll() => StartCoroutine(RollRoutine());
 
+    // The screen slowly darkens, THE END appears, then "Done by:" and our names float up after it.
     IEnumerator RollRoutine()
     {
         var canvas = UIKit.Canvas(gameObject, 50);
         var bg = UIKit.Image(UIKit.Stretch("Bg", canvas.transform), new Color(0, 0, 0, 0));
-        var rt = UIKit.Rect("Credits", canvas.transform, 0.5f, 0f, Vector2.zero, new Vector2(1500, 2600), new Vector2(0.5f, 1f));
-        var label = UIKit.Text(rt, text.Replace("The Workshop team", "Lana and Siraj"), 40, TextAlignmentOptions.Top); // older scenes saved the old line
-        for (float t = 0; t < 1.5f; t += Time.deltaTime) { bg.color = new Color(0, 0, 0, t / 1.5f * 0.85f); yield return null; }
-        label.ForceMeshUpdate();
-        float end = label.preferredHeight + 1200f;
-        while (rt.anchoredPosition.y < end)
+        var endLabel = UIKit.Text(UIKit.Rect("TheEnd", canvas.transform, 0.5f, 0.5f, Vector2.zero, new Vector2(1400, 300)), "THE END", 110, TextAlignmentOptions.Center, new Color(1, 1, 1, 0), true);
+        // The roll starts just below the bottom edge (canvas reference height is 1080).
+        var rollRt = UIKit.Rect("Roll", canvas.transform, 0.5f, 0f, new Vector2(0, -20f), new Vector2(1400, 400), new Vector2(0.5f, 1f));
+        UIKit.Text(rollRt, Names, 72, TextAlignmentOptions.Center, Color.white, true);
+        IEnumerator Over(float seconds, System.Action<float> step) { for (float t = 0; t < seconds; t += Time.deltaTime) { step(t / seconds); yield return null; } step(1f); }
+
+        yield return Over(5f, k => bg.color = new Color(0, 0, 0, Mathf.SmoothStep(0f, 1f, k)));   // slowly darkens to black
+        yield return Over(2.5f, k => endLabel.color = new Color(1, 1, 1, k));
+        yield return new WaitForSeconds(3.5f);
+        yield return Over(2f, k => endLabel.color = new Color(1, 1, 1, 1 - k));
+        // Float up from below the screen until it has left the top.
+        while (rollRt.anchoredPosition.y < 1080f + 450f)
         {
             float boost = (GameInput.Jump != null && GameInput.Jump.IsPressed()) ? 4f : 1f;
-            rt.anchoredPosition += Vector2.up * speed * boost * Time.deltaTime;
+            rollRt.anchoredPosition += Vector2.up * speed * boost * Time.deltaTime;
             yield return null;
         }
-        yield return new WaitForSeconds(1f);
+        yield return new WaitForSeconds(1.5f);
         Game.I.Load(0);
     }
 }

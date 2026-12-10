@@ -27,6 +27,8 @@ public class Game : MonoBehaviour
     TextMeshProUGUI bossName;
     Image bossFill;
     AudioSource musicA, musicB;
+    /// <summary>Overall level of every sound effect (music is separate).</summary>
+    public const float SfxVolume = 0.45f;
     bool aIsActive = true;
     float letterboxTarget, letterbox;
     bool loading;
@@ -93,7 +95,9 @@ public class Game : MonoBehaviour
 
         musicA = gameObject.AddComponent<AudioSource>();
         musicB = gameObject.AddComponent<AudioSource>();
-        foreach (var m in new[] { musicA, musicB }) { m.loop = true; m.playOnAwake = false; m.volume = 0f; m.spatialBlend = 0f; }
+        // Music ignores the listener volume, so turning sound effects down (below) leaves it untouched.
+        foreach (var m in new[] { musicA, musicB }) { m.loop = true; m.playOnAwake = false; m.volume = 0f; m.spatialBlend = 0f; m.ignoreListenerVolume = true; }
+        AudioListener.volume = SfxVolume;
 
         SceneManager.sceneLoaded += (s, mode) => { if (!loading) StartCoroutine(Fade(0f, 1.2f)); };
     }

@@ -20,6 +20,8 @@ public class SizeZone : Objective
     public Renderer indicator;
     [Tooltip("For low spaces: crawling at normal size counts as small enough.")]
     public bool crawlCounts;
+    [Tooltip("Stepping off during a hold drains the count slowly instead of resetting it.")]
+    public bool keepProgress;
 
     float held;
 
@@ -30,7 +32,9 @@ public class SizeZone : Objective
         bool inside = Mathf.Abs(local.x) < size.x / 2 && local.y > -0.5f && local.y < size.y && Mathf.Abs(local.z) < size.z / 2;
         bool sizeOk = requiredSize == Need.Any || (PlayerSize && (int)PlayerSize.Size == (int)requiredSize)
                       || (requiredSize == Need.Small && crawlCounts && Player.Crawling); // low spaces: crawl in instead
-        held = inside && sizeOk ? held + Time.deltaTime : 0f;
+        // keepProgress: stepping off only drains the count slowly (a bite doesn't wipe a long hold).
+        held = inside && sizeOk ? held + Time.deltaTime : keepProgress ? Mathf.Max(0f, held - Time.deltaTime * 0.5f) : 0f;
+        if (keepProgress && holdSeconds > 0f && held > 0f && !Done) GameHUD.Hint((inside && sizeOk ? "Holding... " : "Get back on! ") + Mathf.CeilToInt(Mathf.Max(0f, holdSeconds - held)) + "s left", 0.2f);
         if (indicator) indicator.material.SetColor("_EmissionColor", Color.Lerp(new Color(1f, 0.5f, 0.1f), new Color(0.2f, 1f, 0.5f), holdSeconds > 0 ? held / holdSeconds : (held > 0 ? 1 : 0)) * 2f);
         if (held > 0 && held >= holdSeconds)
         {

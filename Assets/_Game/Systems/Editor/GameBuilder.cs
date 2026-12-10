@@ -847,7 +847,7 @@ public static class GameBuilder
         // Warm lamp light in the living room and over the workbench.
         PointLight(r.root, FlatLiving + new Vector3(0.5f, 1.9f, -1.0f), new Color(1f, 0.82f, 0.6f), 2.2f, 7f);
         PointLight(r.root, FlatDesk + new Vector3(0f, 2.2f, 1.2f), new Color(1f, 0.88f, 0.7f), 1.6f, 5f);
-        r.director.music = Clip("Music_Title_Main") ?? Clip("Music_Room4_Fort_Lullaby"); // the main theme, carried on from the title
+        r.director.music = Clip("Music_Title_Main"); // the main theme, carried on from the title
         r.director.musicVolume = 0.22f;
 
         var adamPos = Near(r, new Vector3(0.6f, 4.1f, -2.4f));
@@ -949,7 +949,7 @@ public static class GameBuilder
         var shot = Shot("CustomizeShot", null, center + new Vector3(-0.9f, 1.3f, 2.4f), center + new Vector3(-0.6f, 1.0f, 0));
         PointLight(preview.transform, center + new Vector3(0.6f, 2f, 1.5f), new Color(1f, 0.9f, 0.8f), 3f, 6f);
         var ts = new GameObject("TitleScreen").AddComponent<TitleScreen>();
-        ts.music = Clip("Music_Title_Main") ?? Clip("Music_Title_Piano"); ts.musicVolume = 0.22f; ts.loopMusic = true;
+        ts.music = Clip("Music_Title_Main"); ts.musicVolume = 0.22f; ts.loopMusic = true;
         ts.cameraPivot = pivot;
         ts.customizeShot = shot;
         ts.claraPreview = preview.transform;
@@ -967,7 +967,7 @@ public static class GameBuilder
         AddLookVolume("Room01", 0.9f, 0.35f, new Color(0.9f, 0.95f, 1f), 0.25f);
         r.director.roomTitle = "Room 1: The Future Lab";
         r.director.roomSubtitle = "Year 2149. Something here remembers you.";
-        r.director.music = Clip("Music_Room1_Futuristic") ?? Clip("Music_Room1_Lab_Synth");
+        r.director.music = Clip("Music_Room1_Futuristic");
         r.director.musicVolume = 0.45f;
 
         var shell = Mat("Lab_Shell", new Color(0.55f, 0.6f, 0.68f), 0.7f, 0.6f);
@@ -1036,7 +1036,7 @@ public static class GameBuilder
         r.director.objectives = new Objective[] { vent, bc };
         r.director.objectiveHints = new[] { "The lab's main power switch is inside that low vent. Crawl in with {Crawl} (or shrink with {Shrink}) and flip it.", "Warden-7's searchlight hunts you: in the light it fires fast. Shrink ({Shrink}) to hide from it. Overload its 4 power pylons: at normal size, hold {Interact} next to one for 2 seconds, out of the light." };
         r.director.objectiveIntros = new[] { Story("VentIntro", r.root, B("Clara", "A maintenance vent. Too low to walk into... I'll have to crawl.", 3.2f, onVent)), bossIntro };
-        r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
+        r.director.objectiveMusic = new AudioClip[0]; // the room's own track plays throughout
         r.director.outro = Story("Outro", r.root,
             B("", "Warden-7 crashes to the floor. A keycard skids out of its shattered hull.", 4.2f, ShotAt(r, "Shot_Crash", arena, 9f, 4.8f, 200f)),
             B("", "For a second, something tiny in little overalls darts past... and is gone.", 3.8f, wide),
@@ -1057,7 +1057,7 @@ public static class GameBuilder
         r.director.objectiveIntros = new[] { r.director.objectiveIntros[0], r.director.objectiveIntros[1], null,
             Story("FenceIntro", r.root, B("Clara", "Fresh air... and another fence of lasers. Jump, crawl, and time it. One step at a time, Clara.", 4.6f, ShotAt(r, "Shot_Fence", yard.fence.transform.position, 6f, 2.2f, 200f))),
             null };
-        r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase"), null, null, null };
+        r.director.objectiveMusic = new AudioClip[0]; // the room's own track plays throughout
         AddPortal(r, yard.portalAt);
         Connect(r, "The cage is open: the Shadow went through that portal. Follow it!", false);
         return Done(r, "Room01");
@@ -1071,7 +1071,7 @@ public static class GameBuilder
         AddLookVolume("Room02", 0.6f, 0.1f, new Color(1f, 0.97f, 0.9f), 0.25f);
         r.director.roomTitle = "Room 2: The Jungle";
         r.director.roomSubtitle = "Sixty-six million years ago. Something is hunting.";
-        r.director.music = Clip("Music_Room2_Jungle") ?? Clip("Music_Room2_Jungle_Drums");
+        r.director.music = Clip("Music_Room2_Jungle");
         r.director.musicVolume = 0.5f;
 
         // Stone plate that only Big Clara is heavy enough to press: it drops a log barrier.
@@ -1142,7 +1142,8 @@ public static class GameBuilder
         var holdPos = r.open.Where(p => (p - bossClearing).magnitude > 14f && (p - logAt).magnitude > 7f && (p - platePos).magnitude > 6f)
             .OrderBy(p => (p - holdWant).magnitude).DefaultIfEmpty(Near(r, holdWant)).First();
         Prim(PrimitiveType.Cylinder, "SunkenStone", r.root, holdPos + Vector3.up * 0.06f, new Vector3(3f, 0.12f, 3f), Mat("Plate_Glow", new Color(0.4f, 0.38f, 0.33f), 0.2f, 0f, new Color(1f, 0.6f, 0.2f) * 0.6f));
-        var hold = AddZone(r, holdPos, "SunkenStone", SizeZone.Need.Big, new Vector3(3.2f, 4f, 3.2f), 6f);
+        var hold = AddZone(r, holdPos, "SunkenStone", SizeZone.Need.Big, new Vector3(3.6f, 4f, 3.6f), 6f);
+        hold.keepProgress = true;
         PointLight(r.root, holdPos + Vector3.up * 1.5f, new Color(1f, 0.6f, 0.2f), 1.5f, 5f);
 
         // The jungle boss: a real animated dinosaur from the PBR Animated Dinosaurs pack if it's
@@ -1230,14 +1231,14 @@ public static class GameBuilder
         r.director.objectiveHints = new[] {
             "Logs block the path. Grow with {Grow} and stand on the stone pressure plate to drop them. A raptor guards it: when it crouches, it's about to lunge. Sidestep!",
             "Something glints inside the hollow log on the left: a raptor nest. Crawl ({Crawl}) or shrink ({Shrink}) inside to reach it.",
-            "The pack is awake! Grow ({Grow}) and hold the sunken stone down for 6 seconds. If a raptor knocks you off, the count restarts.",
+            "The pack is awake! Grow ({Grow}) and hold the sunken stone down for 6 seconds. If a raptor knocks you off, get straight back on: the count only drains slowly while you're off.",
             "It can't be hurt directly, and being Big won't stop its charge. When it roars, sidestep! Topple the 5 dead trees around it (grow, then {Interact}). The pack hunts you too: when one crouches, sidestep the lunge." };
         r.director.objectiveIntros = new[] {
             Story("PlateIntro", r.root, B("Clara", "Logs block the way... and that stone plate looks heavy. Heavier than me. For now.", 3.8f, onPlate)),
             Story("NestIntro", r.root, B("", "Past the logs, a hollow trunk lies on its side. Inside, something pale. Eggs.", 3.8f, onNest), B("Clara", "Adam's shoelace is caught on the bark... he crawled in there.", 3.6f, onNest)),
             Story("StoneIntro", r.root, B("", "Shrieks all around. The nest's owners are home.", 3f, onStone), B("Clara", "That stone in the clearing... if I hold it down, the old trail opens. Hold, Clara. Hold.", 4f, onStone)),
             Story("RipIntro", r.root, On(bossT, "", "The ground shakes. Something huge steps out of the trees.", 3f), On(bossT, "Clara", "Stay calm, Clara. When it roars, it charges. Dodge it... and those dead trees could bring it down.", 4.2f)) };
-        r.director.objectiveMusic = new[] { null, null, Clip("Music_Room3_Boss_Chase"), Clip("Music_Room3_Boss_Chase") };
+        r.director.objectiveMusic = new AudioClip[0]; // the room's own track plays throughout
         r.director.outro = Story("Outro", r.root,
             On(bossT, "", "The beast collapses under the falling trees. In the trampled grass lies a small sneaker.", 4.8f),
             B("Clara", "His shoe. He was here. He's running from me... why?", 3.4f, onClara),
@@ -1265,7 +1266,7 @@ public static class GameBuilder
         AddLookVolume("Room03", 0.7f, 0.6f, new Color(1f, 0.93f, 0.85f), 0.3f);
         r.director.roomTitle = "Room 3: The Stopped Courtyard";
         r.director.roomSubtitle = "Nowhere and no when. Every clock froze at midnight.";
-        r.director.music = Clip("Music_Room3_Courtyard") ?? Clip("Music_Room3_Clocktower_MusicBox");
+        r.director.music = Clip("Music_Room3_Courtyard");
         r.director.musicVolume = 0.5f;
 
         // A mouse-hole in a wooden panel: only Small Clara fits.
@@ -1302,7 +1303,7 @@ public static class GameBuilder
                 On(adam ? adam.transform : null, "", "A tiny figure in little overalls darts out of the shadows, clutching a stolen energy core.", 3.6f, 3.2f),
                 On(adam ? adam.transform : null, "Clara", "You! You've been stealing from me since the lab! Give it BACK!", 3.6f),
                 On(adam ? adam.transform : null, "", "He stops to look back at her, as if waiting... then bolts.", 3f)) };
-        r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
+        r.director.objectiveMusic = new AudioClip[0]; // the room's own track plays throughout
         r.director.outro = Story("Outro", r.root,
             On(adam ? adam.transform : null, "", "The thief goes still. Something small and familiar drops from his hands.", 3.8f, 2.2f),
             On(adam ? adam.transform : null, "Clara", "Adam's toy robot. ...Adam? Is that... you?", 3.6f),
@@ -1338,7 +1339,7 @@ public static class GameBuilder
         AddLookVolume("Room04", 0.9f, 0f, new Color(1f, 0.9f, 0.85f), 0.35f);
         r.director.roomTitle = "Room 4: The Pillow Fort";
         r.director.roomSubtitle = "Not a time. A memory.";
-        r.director.music = Clip("Music_Room4_Fort") ?? Clip("Music_Room4_Fort_Lullaby");
+        r.director.music = Clip("Music_Room4_Fort");
         r.director.musicVolume = 0.45f;
 
         // Small clutter shouldn't yank the camera in front of Clara.
@@ -1448,7 +1449,7 @@ public static class GameBuilder
             Story("CastleIntro", r.root, B("", "A cardboard wall: \"ADAM'S CASTLE. Keep out (exept mom).\" A dead keypad is taped beside the door, with a card slot.", 4f, onGate), B("Clara", "A card slot... Warden-7's keycard. Let's see if it opens a six-year-old's castle.", 3.8f, onClara), B("", "Across the fort sits his old TV, dark for now.", 3f, onTV), B("Clara", "He always hid the real password among fake ones. Only the blue ones, right, Adam?", 3.6f, onClara)),
             Story("Password", r.root, B("", "The door drops flat. Behind it, the Shadow rises over the fort.", 3.4f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)),
             Story("Gap", r.root, B("", "The Shadow curls around the heart of the fort. A gap opens in the blankets.", 4f, onNook)) };
-        r.director.objectiveMusic = new[] { null, Clip("Music_Room4_Shadow_Minor"), Clip("Music_Room4_Fort") ?? Clip("Music_Room4_Fort_Lullaby") };
+        r.director.objectiveMusic = new AudioClip[0]; // the room's own track plays throughout
 
         var reveal = Story("Reveal", r.root,
             B("", "A figure sits with its back turned, holding their old storybook.", 3.6f, onNook),
@@ -1523,7 +1524,7 @@ public static class GameBuilder
         story.letterbox = true;
         UnityEditor.Events.UnityEventTools.AddPersistentListener(story.onFinished, credits.Roll);
         var music = new GameObject("EndingMusic").AddComponent<EndingMusic>();
-        music.clip = Clip("Music_Ending_Lullaby") ?? Clip("Music_Ending_SoloPiano"); music.volume = 0.55f;
+        music.clip = Clip("Music_Ending_Lullaby"); music.volume = 0.55f;
         Save();
         return "Ending built";
     }

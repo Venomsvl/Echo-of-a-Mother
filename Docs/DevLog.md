@@ -527,3 +527,22 @@ Five tracks from the team, in `Assets/_Game/Audio/Music`, imported as streamed V
 - Home (the first scene) now uses `Music_Title_Main` at volume 0.22, replacing the old fort lullaby.
 - Going from the title to Home doesn't cut the music, so the main theme simply carries on (tested 6.7 s → 34.3 s, same play-through).
 - Leaving Home cuts it immediately, as with every other room.
+
+## Step 36: Size-change edges, new credits, quieter effects, only the team's music, fairer stone
+
+- **Black edges on shrink and grow.** `SizeFeedback` adds a black vignette volume (priority 53, intensity 0.68). It creeps in over 0.5 s on every size change, then eases out over 1.9 s. It has to be strong to show over each room's own 0.25 look vignette.
+- **Credits** (`Credits.RollRoutine`):
+  1. The scene slowly darkens to black.
+  2. THE END fades in and out.
+  3. "Done by:\nLana and Siraj" floats up from the bottom like a credit roll (hold Jump to speed it up).
+  4. Back to the title.
+  The text is a code constant, because an earlier rebuild had saved an older wording into the Ending scene.
+- **Sound effects lowered.** `AudioListener.volume = 0.45` lowers every effect. The two music sources set `ignoreListenerVolume`, so the music level is unchanged.
+- **Only the team's music.**
+  - The 9 tracks `AudioSynth` generated are deleted and no longer generated.
+  - Every room plays its own track throughout: `objectiveMusic` is empty everywhere, so there are no boss-fight swaps. That swap is what cut Room 1's Futuristic track after the switch, and why the jungle mostly played the chase track.
+  - Scene music now: Title/Home → Main, Room 1 → Futuristic, Room 2 → Jungle, Room 3 → Courtyard, Room 4 → Fort, rewind + Ending → Lullaby.
+- **Sunken stone fairness.**
+  - The raptor pack takes turns: after any lunge, none may lunge for 4 s (`RaptorHunter.PackGap`).
+  - Each raptor waits 1.6× longer between lunges while Clara is Big.
+  - The stone keeps hold progress when you're knocked off (`SizeZone.keepProgress`; it drains at half speed), and shows a "Holding... Ns left" countdown. The stone zone is slightly bigger.

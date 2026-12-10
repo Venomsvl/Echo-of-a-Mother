@@ -11,6 +11,9 @@ public class RaptorHunter : MonoBehaviour
     public Objective wakeOn, stopOn;
     public Animator animator;
     public float runSpeed = 5.4f, lungeRange = 3.2f, biteRange = 1.6f, cooldown = 2.6f;
+    /// <summary>The pack takes turns: after any raptor lunges, none may lunge again for this long.</summary>
+    public static float PackGap = 4f;
+    static float packNextLunge;
     public AudioClip hiss;
     public Transform home;
 
@@ -59,7 +62,7 @@ public class RaptorHunter : MonoBehaviour
                 else if (lungeT > 1.05f) EndLunge();
             }
         }
-        else if (cool <= 0 && d < lungeRange)
+        else if (cool <= 0 && d < lungeRange && Time.time >= packNextLunge)
         {
             lunging = true; lungeT = 0; lungeDir = to.normalized;
             if (animator) animator.SetTrigger("Attack");
@@ -76,7 +79,9 @@ public class RaptorHunter : MonoBehaviour
         Animate();
     }
 
-    void EndLunge() { lunging = false; cool = cooldown * Random.Range(0.8f, 1.25f); if (Random.value < 0.4f) circleSign = -circleSign; }
+    static bool BigPrey { get { var sd = Object.FindAnyObjectByType<SizeDevice>(); return sd && sd.Size == PlayerSize.Big; } } // Big Clara makes them warier
+
+    void EndLunge() { lunging = false; packNextLunge = Time.time + PackGap; cool = cooldown * Random.Range(0.8f, 1.25f) * (BigPrey ? 1.6f : 1f); if (Random.value < 0.4f) circleSign = -circleSign; }
 
     void Move(Vector3 dir, float speed)
     {

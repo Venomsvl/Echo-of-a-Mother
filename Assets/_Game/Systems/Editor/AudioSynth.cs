@@ -46,15 +46,6 @@ public static class AudioSynth
         Save(SfxDir, "Lullaby_Hum3", Hum3(), made);
         Save(SfxDir, "Portal_Whoosh", Whoosh(), made);
 
-        Save(MusicDir, "Music_Title_Piano", Song(Style.Piano, 60, 76f, 2), made);
-        Save(MusicDir, "Music_Room1_Lab_Synth", Song(Style.Synth, 57, 84f, 2), made);
-        Save(MusicDir, "Music_Room2_Jungle_Drums", Song(Style.Jungle, 62, 96f, 2), made);
-        Save(MusicDir, "Music_Room3_Clocktower_MusicBox", Song(Style.MusicBox, 64, 88f, 2), made);
-        Save(MusicDir, "Music_Room3_Boss_Chase", Song(Style.Chase, 64, 132f, 2), made);
-        Save(MusicDir, "Music_Room4_Fort_Lullaby", Song(Style.Fort, 60, 70f, 2), made);
-        Save(MusicDir, "Music_Room4_Shadow_Minor", Song(Style.MinorOrchestra, 57, 92f, 2), made);
-        Save(MusicDir, "Music_Ending_SoloPiano", Song(Style.Piano, 60, 64f, 1), made);
-        Save(MusicDir, "Music_RoboAndMom_Chiptune", Song(Style.Chip, 72, 120f, 1), made);
 
         AssetDatabase.Refresh();
         foreach (var path in made)
