@@ -47,6 +47,11 @@ public class SizeDevice : MonoBehaviour
     /// <summary>Set by tools or cutscenes to lock the device.</summary>
     public bool Locked { get; set; }
 
+    /// <summary>Does Clara have the device yet? (Home: not until she picks it up off her workbench.)</summary>
+    public static bool Equipped = true;
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetEquipped() => Equipped = true;
+    GameObject cuff;
+
     CharacterController cc;
     AudioSource audioSource;
     float baseHeight, baseRadius;
@@ -67,11 +72,47 @@ public class SizeDevice : MonoBehaviour
         // Every gameplay scene gets the HUD automatically when the player is present.
         if (FindAnyObjectByType<GameHUD>() == null)
             new GameObject("GameHUD").AddComponent<GameHUD>().device = this;
+        BuildCuff();
+    }
+
+    /// <summary>The device, worn on her left wrist: a metal cuff with a glowing core.</summary>
+    void BuildCuff()
+    {
+        var anim = GetComponentInChildren<Animator>();
+        var arm = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.LeftLowerArm) : null;
+        var hand = anim && anim.isHuman ? anim.GetBoneTransform(HumanBodyBones.LeftHand) : null;
+        if (!arm || !hand) return;
+        var lit = Shader.Find("Universal Render Pipeline/Lit");
+        var metal = new Material(lit); metal.SetColor("_BaseColor", new Color(0.75f, 0.78f, 0.85f)); metal.SetFloat("_Metallic", 0.8f); metal.SetFloat("_Smoothness", 0.8f);
+        var glow = new Material(lit); glow.SetColor("_BaseColor", Color.black); glow.EnableKeyword("_EMISSION"); glow.SetColor("_EmissionColor", new Color(0.3f, 0.9f, 1f) * 4f);
+        cuff = new GameObject("WristDevice");
+        cuff.transform.SetParent(arm, false);
+        var along = hand.position - arm.position;
+        float len = along.magnitude;
+        cuff.transform.position = Vector3.Lerp(arm.position, hand.position, 0.78f);
+        cuff.transform.rotation = Quaternion.FromToRotation(Vector3.up, along.normalized);
+        var inv = 1f / Mathf.Max(0.001f, arm.lossyScale.x);
+        var band = GameObject.CreatePrimitive(PrimitiveType.Cylinder); Destroy(band.GetComponent<Collider>());
+        band.transform.SetParent(cuff.transform, false);
+        band.transform.localScale = new Vector3(len * 0.32f, len * 0.11f, len * 0.32f) * inv;
+        band.GetComponent<Renderer>().sharedMaterial = metal;
+        var core = GameObject.CreatePrimitive(PrimitiveType.Sphere); Destroy(core.GetComponent<Collider>());
+        core.transform.SetParent(cuff.transform, false);
+        core.transform.localPosition = new Vector3(0f, 0f, len * 0.15f) * inv;
+        core.transform.localScale = Vector3.one * len * 0.12f * inv;
+        core.GetComponent<Renderer>().sharedMaterial = glow;
+        foreach (var r in cuff.GetComponentsInChildren<Renderer>()) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.gameObject.layer = gameObject.layer; }
+        cuff.SetActive(Equipped);
     }
 
     void Update()
     {
-        if (!Locked && !IsChanging)
+        if (cuff && cuff.activeSelf != Equipped) cuff.SetActive(Equipped);
+        if (!Equipped)
+        {
+            if (GameInput.Shrink.WasPressedThisFrame() || GameInput.Grow.WasPressedThisFrame()) GameHUD.Hint("You don't have the size device yet. It's on your workbench.", 2.5f);
+        }
+        else if (!Locked && !IsChanging)
         {
             if (GameInput.Shrink.WasPressedThisFrame()) Request(Size - 1);
             else if (GameInput.Grow.WasPressedThisFrame()) Request(Size + 1);

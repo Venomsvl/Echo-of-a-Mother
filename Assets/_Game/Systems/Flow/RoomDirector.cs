@@ -26,6 +26,13 @@ public class RoomDirector : MonoBehaviour
     public AudioClip arrivalSound;
     public ShadowGlimpse shadowGlimpse;
     [TextArea] public string exitHint = "A way forward has opened.";
+    [Header("Tools (one earned per room, needed in the next)")]
+    public Tool toolsAtStart;         // what Clara already carries when this room starts
+    public Tool rewardTool;           // what she earns when it's cleared
+    public bool resetTools;           // the start of a new run (Home)
+    public bool deviceAtStart = true; // Home: false until she picks it up
+    public ToolPickup reward;         // the object she picks up at the end (shows the tool/keepsake in the world)
+    public bool autoCrawl = true;
     public UnityEvent onRoomComplete = new UnityEvent();
 
     /// <summary>Where the objective marker should point right now (null = nothing to show).</summary>
@@ -35,6 +42,7 @@ public class RoomDirector : MonoBehaviour
         {
             if (!active) return null;
             if (active.current && !active.current.Done) return active.current.MarkerPosition;
+            if (active.reward && active.reward.Showing) return active.reward.transform.position;
             if (active.exit && active.exit.gameObject.activeInHierarchy) return active.exit.transform.position;
             return null;
         }
@@ -49,6 +57,10 @@ public class RoomDirector : MonoBehaviour
         yield return null;
         if (music) Game.I.PlayMusic(music, musicVolume);
         if (exit) exit.gameObject.SetActive(false);
+        SizeDevice.Equipped = deviceAtStart;
+        PlayerController.AutoCrawl = autoCrawl;
+        if (resetTools) ToolBelt.ResetTools();
+        ToolBelt.Own(toolsAtStart);
         Arrive();
         StartCoroutine(Game.I.TitleCard(roomTitle, roomSubtitle));
         yield return new WaitForSeconds(1.2f);
@@ -79,11 +91,19 @@ public class RoomDirector : MonoBehaviour
         if (music) Game.I.PlayMusic(music, musicVolume);
         if (outro) yield return outro.Play();
         onRoomComplete?.Invoke();
+        if (reward)
+        {
+            reward.Appear();
+            GameHUD.Hint(Format(reward.findHint), 6f);
+            while (!reward.PickedUp) yield return null;
+        }
+        else if (rewardTool != Tool.None) ToolBelt.Grant(rewardTool);
         if (exit)
         {
             exit.gameObject.SetActive(true);
             if (shadowGlimpse) shadowGlimpse.Play();
-            GameHUD.Hint(exitHint, 6f);
+            if (rewardTool != Tool.None || (reward && reward.tool != Tool.None)) yield return new WaitForSeconds(7f);
+            GameHUD.Hint(Format(exitHint), 7f);
         }
         else if (autoAdvance) Game.I.Next();
     }

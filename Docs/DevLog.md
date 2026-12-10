@@ -393,3 +393,25 @@ For each room it:
 - **Tested in play mode:**
   - The dinosaur roars, charges and animates; its health bar shows.
   - The Room 3 intro shows the thief, then Clara and the thief together.
+
+## Step 26: Home acted out, a harder lab, and a tool earned in every room
+
+- **Home.**
+  - Adam looks at Clara (a head turn on top of his animation) and follows her around the flat. His "watch my robot" spot stays on the rug.
+  - The abduction plays on screen, paced to the lines: a tear opens, the Shadow steps out, Clara and Adam turn to it, it walks over, lifts Adam (he struggles) and carries him back into the tear.
+  - Clara has no size device until she picks it up: shrink/grow do nothing and the HUD says NO DEVICE. The device is a glowing wrist cuff hovering over the desk (it used to sit on a shelf 2 m up). When she reaches it, it flies into her hand and stays on her left wrist in every room.
+  - Auto-crawl is off in the flat (every table triggered it), and elsewhere it needs both chest and head height blocked.
+- **Adam's hands.** The little boy's finger weights came from template fingers of a different size and twisted in the idle pose. His fingers now move rigidly with his hand.
+- **Room 1 (the lab), harder.**
+  - Laser gate near the start: four rows (jump the low one, crawl/shrink under the high one, time two sweeping ones). Touching a beam costs a heart.
+  - Warden-7 hovers at 3.4 m so it stays in view, larger and lit, with a searchlight. Caught in the light at Normal/Big it fires much faster; Small hides from it.
+  - The pink crystals are gone. Its 4 weak points are power pylons: at normal size, hold Interact for 2 s to overload one. The searchlight interrupts an overload, and Small Clara can't reach the panel.
+  - The crash cutscene frames the wreck on the floor.
+- **One tool per room, needed in the next.**
+  - Room 1 reward: the Grapple Glove, an object that appears at the wreck (the marker points to it). The exit portal sits on a ledge only the grapple reaches. The grapple pulls Clara along a fixed arc, so beams overhead can't snag her.
+  - Room 2: the pressure plate is on a rock pillar (grapple up, then grow). Reward: the Chrono-Amber, which freezes a moving thing for 5 s.
+  - Room 3: the thief is too fast to catch, so freeze him, then tag him. Reward: Adam's toy robot (a keepsake).
+  - Room 4: the Shadow can be frozen. The towers are toy blocks that topple; Room 2's weak points are real dead trees that fall.
+  - Tools show on Clara (the glove on her right hand, the amber at her belt) and on the HUD (name, button, READY when aimed at something usable).
+- **Subtitles** sit higher and narrower, so two-line captions clear the letterbox bar.
+- **Tested in play mode:** Adam follows; device pickup and wrist cuff; abduction shots; Room 1 vent, pylons, reward pickup, grapple onto the ledge and through the portal into Room 2.

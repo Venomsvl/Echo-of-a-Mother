@@ -14,7 +14,7 @@ public class GameHUD : MonoBehaviour
     static GameHUD instance;
     Image[] cells, hearts;
     Image refill;
-    TextMeshProUGUI sizeLabel, promptLabel, hintLabel;
+    TextMeshProUGUI sizeLabel, promptLabel, hintLabel, toolLabel;
     CanvasGroup hintGroup, rootGroup;
     float hintTimer;
     RectTransform marker, markerPointer;
@@ -74,6 +74,7 @@ public class GameHUD : MonoBehaviour
         sizeLabel = Text("Size", panel, new Vector2(0, 0.5f), new Vector2(260, 14), new Vector2(150, 40), 30, TextAlignmentOptions.Left);
         promptLabel = Text("Prompt", panel, new Vector2(0, 0.5f), new Vector2(260, -22), new Vector2(420, 30), 20, TextAlignmentOptions.Left);
         promptLabel.color = new Color(1f, 1f, 1f, 0.7f);
+        toolLabel = Text("Tool", panel, new Vector2(0, 0.5f), new Vector2(24, -72), new Vector2(560, 30), 21, TextAlignmentOptions.Left);
 
         // Hint line, bottom centre.
         var hint = Rect("Hint", transform, new Vector2(0.5f, 0), new Vector2(-450, 265), new Vector2(900, 60));
@@ -165,7 +166,17 @@ public class GameHUD : MonoBehaviour
         sizeLabel.color = device.Size == PlayerSize.Small ? new Color(0.45f, 0.8f, 1f)
                         : device.Size == PlayerSize.Big ? new Color(1f, 0.62f, 0.3f) : Color.white;
         promptLabel.text = $"{ButtonPrompts.For(GameAction.Shrink)} shrink   {ButtonPrompts.For(GameAction.Grow)} grow   {ButtonPrompts.For(GameAction.Crawl)} crawl";
+        if (!SizeDevice.Equipped) { sizeLabel.text = "NO DEVICE"; sizeLabel.color = new Color(1f, 1f, 1f, 0.45f); promptLabel.text = $"{ButtonPrompts.For(GameAction.Crawl)} crawl"; }
 
+        var belt = ToolBelt.I;
+        if (belt && belt.current != Tool.None)
+        {
+            bool two = ToolBelt.Has(Tool.Grapple) && ToolBelt.Has(Tool.Freeze);
+            string state = belt.current == Tool.Freeze && belt.Cooldown01 > 0 ? "  (recharging)" : belt.Target ? "  <color=#7CF>READY</color>" : "";
+            toolLabel.text = $"{ToolBelt.Name(belt.current).ToUpper()}   {ButtonPrompts.For(GameAction.UseTool)} use" + (two ? $"   {ButtonPrompts.For(GameAction.SwitchTool)} switch" : "") + state;
+            toolLabel.color = belt.current == Tool.Grapple ? new Color(0.55f, 0.9f, 1f) : new Color(1f, 0.75f, 0.3f);
+        }
+        else toolLabel.text = "";
         UpdateMarker();
 
         hintTimer -= Time.deltaTime;

@@ -329,8 +329,8 @@ public static class GameBuilder
         }
         r.spawn = g;
         r.player = AddPlayer(g, r.yaw, out r.cam);
-        if (!deviceEnabled) r.player.GetComponent<SizeDevice>().Locked = true;
         r.director = r.root.gameObject.AddComponent<RoomDirector>();
+        r.director.deviceAtStart = deviceEnabled;
         return r;
     }
 
@@ -426,6 +426,170 @@ public static class GameBuilder
             tiny.chatter = chatter;
             SetLayer(t, LayerMask.NameToLayer("Tiny"));
         }
+    }
+
+    /// <summary>A weak point dressed as a real prop instead of a floating crystal:
+    /// "pylon" (lab power pylon), "tree" (dead jungle tree that topples), "blocks" (toy-block tower that topples).</summary>
+    static SmashNode AddProp(Room r, Vector3 pos, string name, string style, Vector3 toward)
+    {
+        var root = Group(name, r.root);
+        root.position = pos;
+        var visual = Group("Visual", root);
+        visual.position = pos;
+        var face = toward - pos; face.y = 0;
+        var yaw = face.sqrMagnitude > 0.01f ? Quaternion.LookRotation(face).eulerAngles.y : 0f;
+        GameObject glow = null;
+        if (style == "pylon")
+        {
+            var metal = Mat("Pylon_Metal", new Color(0.32f, 0.35f, 0.4f), 0.75f, 0.85f);
+            var dark = Mat("Pylon_Dark", new Color(0.12f, 0.13f, 0.15f), 0.6f, 0.7f);
+            var coil = Mat("Pylon_Coil", new Color(0.1f, 0.25f, 0.3f), 0.9f, 0.2f, new Color(0.3f, 0.85f, 1f) * 3f);
+            Prim(PrimitiveType.Cube, "Base", root, pos + Vector3.up * 0.15f, new Vector3(1.4f, 0.3f, 1.4f), dark, true, new Vector3(0, yaw, 0));
+            Prim(PrimitiveType.Cylinder, "Column", visual, pos + Vector3.up * 1.5f, new Vector3(0.45f, 1.2f, 0.45f), metal, true);
+            var g = Group("Glow", visual); glow = g.gameObject;
+            for (int i = 0; i < 3; i++)
+                Prim(PrimitiveType.Cylinder, "Coil", g, pos + Vector3.up * (0.9f + i * 0.65f), new Vector3(0.85f, 0.07f, 0.85f), coil, false);
+            Prim(PrimitiveType.Sphere, "Cap", g, pos + Vector3.up * 2.85f, Vector3.one * 0.55f, coil, false);
+            PointLight(g, pos + Vector3.up * 2.4f, new Color(0.35f, 0.85f, 1f), 2.5f, 5f);
+        }
+        else if (style == "tree")
+        {
+            var bark = Mat("DeadTree_Bark", new Color(0.33f, 0.29f, 0.25f), 0.15f);
+            Prim(PrimitiveType.Cylinder, "Trunk", visual, pos + Vector3.up * 2.4f, new Vector3(0.75f, 2.4f, 0.75f), bark, false);
+            Prim(PrimitiveType.Cylinder, "Branch", visual, pos + new Vector3(0.6f, 3.6f, 0f), new Vector3(0.25f, 0.9f, 0.25f), bark, false, new Vector3(0, yaw, -40));
+            Prim(PrimitiveType.Cylinder, "Branch", visual, pos + new Vector3(-0.5f, 4.2f, 0.2f), new Vector3(0.2f, 0.7f, 0.2f), bark, false, new Vector3(0, yaw, 35));
+            var stump = Spawn(Find("Stump", "Assets/Proxy Games", "Prefab") ?? "", root, pos, yaw, 1.4f);
+            if (stump) foreach (var c in stump.GetComponentsInChildren<Collider>()) UnityEngine.Object.DestroyImmediate(c);
+            // A collider on the standing trunk only (removed when it falls, so it can't trap Clara).
+            var col = Prim(PrimitiveType.Cylinder, "TrunkCollider", root, pos + Vector3.up * 2.4f, new Vector3(0.75f, 2.4f, 0.75f), bark, true);
+            col.GetComponent<Renderer>().enabled = false;
+            glow = col.gameObject;
+        }
+        else // "blocks"
+        {
+            var cols = new[] { new Color(0.85f, 0.25f, 0.2f), new Color(0.2f, 0.45f, 0.85f), new Color(0.95f, 0.8f, 0.25f), new Color(0.3f, 0.7f, 0.35f) };
+            for (int i = 0; i < 4; i++)
+                Prim(PrimitiveType.Cube, "Block", visual, pos + Vector3.up * (0.45f + i * 0.9f), Vector3.one * (0.9f - i * 0.06f), Mat("ToyBlock_" + i, cols[i], 0.35f), false, new Vector3(0, yaw + i * 17f, 0));
+            var col = Prim(PrimitiveType.Cube, "TowerCollider", root, pos + Vector3.up * 1.8f, new Vector3(0.9f, 3.6f, 0.9f), Mat("ToyBlock_0", cols[0], 0.35f), true, new Vector3(0, yaw, 0));
+            col.GetComponent<Renderer>().enabled = false;
+            glow = col.gameObject;
+        }
+        var node = root.gameObject.AddComponent<SmashNode>();
+        node.visual = visual.gameObject;
+        node.spinVisual = false;
+        node.topple = style != "pylon";
+        node.toppleToward = toward;
+        node.idleGlow = glow;
+        node.radius = 2.6f;
+        node.bigOnly = style != "pylon";
+        if (style == "pylon") node.holdToSmash = 2f; // the lab is too low to grow in: hold to overload instead
+        node.breakEffect = style == "pylon" ? AssetDatabase.LoadAssetAtPath<GameObject>(Find("Lightning", "Assets/Hovl Studio", "Prefab") ?? Find("Explosion", "Assets/Hovl Studio", "Prefab") ?? "") : null;
+        node.smashSound = style == "pylon" ? (Clip("explosionCrunch_000") ?? Clip("impactPlate_heavy_000")) : (Clip("impactPlank_medium_000") ?? Clip("impactSoft_heavy_000"));
+        return node;
+    }
+
+    /// <summary>The end-of-room reward as an object in the world (hidden until the room is cleared).</summary>
+    static ToolPickup AddReward(Room r, string kind, Transform dropFrom)
+    {
+        var root = Group("Reward_" + kind, r.root);
+        root.position = dropFrom ? dropFrom.position : r.spawn;
+        var p = root.position;
+        if (kind == "Glove")
+        {
+            var metal = Mat("Glove_Metal", new Color(0.3f, 0.32f, 0.38f), 0.7f, 0.8f);
+            var glow = Mat("Glove_Glow", Color.black, 0.9f, 0f, new Color(0.35f, 0.9f, 1f) * 4f);
+            Prim(PrimitiveType.Cube, "Palm", root, p, new Vector3(0.36f, 0.12f, 0.4f), metal, false);
+            for (int i = 0; i < 4; i++) Prim(PrimitiveType.Cube, "Finger", root, p + new Vector3(-0.13f + i * 0.087f, 0f, 0.3f), new Vector3(0.06f, 0.07f, 0.2f), metal, false);
+            Prim(PrimitiveType.Cube, "Thumb", root, p + new Vector3(0.22f, 0f, 0.08f), new Vector3(0.07f, 0.07f, 0.16f), metal, false, new Vector3(0, 35, 0));
+            Prim(PrimitiveType.Cylinder, "Reel", root, p + new Vector3(0, 0.1f, -0.05f), new Vector3(0.22f, 0.05f, 0.22f), glow, false);
+            Prim(PrimitiveType.Cylinder, "Cuff", root, p + new Vector3(0, 0, -0.27f), new Vector3(0.3f, 0.08f, 0.3f), metal, false, new Vector3(90, 0, 0));
+            PointLight(root, p + Vector3.up * 0.5f, new Color(0.35f, 0.9f, 1f), 3f, 4f);
+        }
+        else if (kind == "Amber")
+        {
+            Prim(PrimitiveType.Sphere, "Amber", root, p, new Vector3(0.38f, 0.55f, 0.38f), Mat("Chrono_Amber", new Color(1f, 0.55f, 0.1f), 0.9f, 0f, new Color(1f, 0.5f, 0.08f) * 3f), false);
+            Prim(PrimitiveType.Sphere, "Insect", root, p + Vector3.up * 0.05f, new Vector3(0.08f, 0.12f, 0.05f), Mat("Amber_Insect", new Color(0.15f, 0.08f, 0.03f), 0.3f), false);
+            PointLight(root, p + Vector3.up * 0.4f, new Color(1f, 0.6f, 0.15f), 3f, 4f);
+        }
+        else // toy robot
+        {
+            var tin = Mat("ToyRobot_Tin", new Color(0.7f, 0.72f, 0.78f), 0.6f, 0.7f);
+            var red = Mat("Adam_RedScarf", new Color(0.85f, 0.1f, 0.12f), 0.3f);
+            Prim(PrimitiveType.Cube, "Body", root, p, new Vector3(0.22f, 0.26f, 0.16f), tin, false);
+            Prim(PrimitiveType.Cube, "Head", root, p + Vector3.up * 0.2f, new Vector3(0.16f, 0.13f, 0.14f), tin, false);
+            Prim(PrimitiveType.Cylinder, "Scarf", root, p + Vector3.up * 0.13f, new Vector3(0.2f, 0.02f, 0.2f), red, false);
+            Prim(PrimitiveType.Sphere, "Antenna", root, p + Vector3.up * 0.33f, Vector3.one * 0.05f, Mat("Device_Core", Color.black, 0.9f, 0f, new Color(0.3f, 0.9f, 1f) * 5f), false);
+            PointLight(root, p + Vector3.up * 0.4f, new Color(1f, 0.85f, 0.6f), 2f, 3f);
+        }
+        var pick = root.gameObject.AddComponent<ToolPickup>();
+        pick.dropFrom = dropFrom;
+        pick.sound = Clip("Energy_Pickup");
+        pick.tool = kind == "Glove" ? Tool.Grapple : kind == "Amber" ? Tool.Freeze : Tool.None;
+        pick.findHint = kind == "Glove" ? "Warden-7's tow cable glints in the wreck. Pick it up: it would make a perfect grapple!"
+                      : kind == "Amber" ? "Something golden glows where the beast fell. Go and pick it up."
+                      : "He dropped something. Go and pick it up.";
+        pick.pickupText = kind == "Robot" ? "Adam's toy robot, with the little red scarf he painted on it. She keeps it close." : "";
+        root.gameObject.SetActive(false);
+        return pick;
+    }
+
+    /// <summary>A high ledge only the Grapple Glove can reach: a pillar with a glowing hook above it.</summary>
+    static GrappleAnchor AddLedge(Room r, Vector3 basePos, float top, Material mat, float width = 4f)
+    {
+        var root = Group("GrappleLedge", r.root);
+        root.position = basePos;
+        Prim(PrimitiveType.Cube, "Pillar", root, basePos + Vector3.up * top * 0.5f, new Vector3(width, top, width), mat, true, new Vector3(0, r.yaw, 0));
+        Prim(PrimitiveType.Cube, "EdgeGlow", root, basePos + Vector3.up * (top - 0.06f), new Vector3(width + 0.06f, 0.1f, width + 0.06f), Mat("Ledge_Edge", Color.black, 0.8f, 0f, new Color(0.35f, 0.9f, 1f) * 2.5f), false, new Vector3(0, r.yaw, 0));
+        var land = Group("LandAt", root); land.position = basePos + Vector3.up * (top + 0.15f);
+        var hook = Group("Hook", root); hook.position = basePos + Vector3.up * (top + 2.2f);
+        var glowG = Group("Glow", hook); glowG.position = hook.position;
+        var hookMat = Mat("Grapple_Hook", new Color(0.1f, 0.3f, 0.35f), 0.9f, 0.6f, new Color(0.35f, 0.9f, 1f) * 4f);
+        Prim(PrimitiveType.Sphere, "HookCore", glowG, hook.position, Vector3.one * 0.45f, hookMat, false);
+        Prim(PrimitiveType.Cylinder, "HookRing", glowG, hook.position, new Vector3(0.9f, 0.04f, 0.9f), hookMat, false, new Vector3(90, r.yaw, 0));
+        Prim(PrimitiveType.Cylinder, "HookPost", root, basePos + Vector3.up * (top + 1.1f), new Vector3(0.12f, 1.1f, 0.12f), Mat("Pylon_Dark", new Color(0.12f, 0.13f, 0.15f), 0.6f, 0.7f), false);
+        PointLight(hook, hook.position, new Color(0.35f, 0.9f, 1f), 2.5f, 6f);
+        var a = hook.gameObject.AddComponent<GrappleAnchor>();
+        a.landAt = land; a.glow = glowG; a.sound = Clip("ropeThrow") ?? Clip("Portal_Whoosh");
+        return a;
+    }
+
+    /// <summary>A gate of laser beams across the path, sized to the walls on either side.</summary>
+    static LaserGate AddLaserGate(Room r, Vector3 center)
+    {
+        var root = Group("LaserGate", r.root);
+        float L = 9f, R = 9f;
+        Physics.SyncTransforms();
+        if (Physics.Raycast(center + Vector3.up, -r.Right, out var hl, 12f, ~0, QueryTriggerInteraction.Ignore)) L = hl.distance;
+        if (Physics.Raycast(center + Vector3.up, r.Right, out var hr, 12f, ~0, QueryTriggerInteraction.Ignore)) R = hr.distance;
+        L = Mathf.Min(L, 9f); R = Mathf.Min(R, 9f);
+        root.position = center + r.Right * (R - L) * 0.5f;
+        root.rotation = Quaternion.Euler(0, r.yaw, 0);
+        float half = (L + R) * 0.5f;
+        var red = Mat("Laser_Red", new Color(1f, 0.1f, 0.1f), 0.5f, 0f, new Color(1f, 0.08f, 0.08f) * 6f);
+        var post = Mat("Pylon_Dark", new Color(0.12f, 0.13f, 0.15f), 0.6f, 0.7f);
+        var gate = root.gameObject.AddComponent<LaserGate>();
+        gate.halfWidth = half;
+        gate.zap = Clip("laserSmall_000") ?? Clip("laserLarge_000");
+        // Four rows, each a different problem: jump the low one, time the sweeping ones, crawl/shrink under the fixed high one.
+        var specs = new[] { (z: -1.5f, low: 0.28f, high: 0.28f, speed: 0f, phase: 0f),
+                            (z: -0.5f, low: 0.3f, high: 1.8f, speed: 1.5f, phase: 0f),
+                            (z: 0.5f, low: 0.95f, high: 0.95f, speed: 0f, phase: 0f),
+                            (z: 1.5f, low: 0.3f, high: 1.9f, speed: 2.2f, phase: 2.2f) };
+        var list = new List<LaserGate.Beam>();
+        foreach (var s in specs)
+        {
+            var row = Group("Beam", root);
+            row.localPosition = new Vector3(0, 0, s.z); row.localRotation = Quaternion.identity;
+            var lr = row.gameObject.AddComponent<LineRenderer>();
+            lr.sharedMaterial = red; lr.startWidth = lr.endWidth = 0.05f; lr.positionCount = 2; lr.useWorldSpace = true;
+            lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            foreach (var x in new[] { -half, half })
+                Prim(PrimitiveType.Cube, "Emitter", root, root.TransformPoint(new Vector3(x, 1.1f, s.z)), new Vector3(0.25f, 2.2f, 0.25f), post, true, new Vector3(0, r.yaw, 0));
+            list.Add(new LaserGate.Beam { line = lr, low = s.low, high = s.high, speed = s.speed, phase = s.phase, z = s.z });
+        }
+        gate.beams = list.ToArray();
+        PointLight(root, root.position + Vector3.up * 1.2f, new Color(1f, 0.15f, 0.15f), 2f, 6f);
+        return gate;
     }
 
     static SmashNode AddNode(Room r, Vector3 pos, string name, Color color)
@@ -555,20 +719,37 @@ public static class GameBuilder
 
         var adamPos = Near(r, new Vector3(0.6f, 4.1f, -2.4f));
         var adam = AddCharacter(r, "AdamKid", adamPos, 90f);
+        if (adam) adam.AddComponent<AdamCompanion>(); // looks at Mom and follows her around the flat
         // The device sits on the workbench, next to the computer.
         var benchTop = FlatDesk + new Vector3(0.6f, 0.8f, 0f);
         Physics.SyncTransforms();
-        if (Physics.Raycast(FlatDesk + new Vector3(0.6f, 2.5f, 0f), Vector3.down, out var deskHit, 2.4f, ~0, QueryTriggerInteraction.Ignore) && deskHit.point.y > FlatDesk.y + 0.4f)
+        // Start the ray below the wall shelves (they hang ~2 m up) so it lands on the desk itself.
+        if (Physics.Raycast(FlatDesk + new Vector3(0.6f, 1.25f, 0f), Vector3.down, out var deskHit, 1.2f, ~0, QueryTriggerInteraction.Ignore) && deskHit.point.y > FlatDesk.y + 0.4f && deskHit.point.y < FlatDesk.y + 1.2f)
             benchTop = deskHit.point;
         var devicePos = Near(r, FlatDesk + new Vector3(0.2f, 0f, 1.1f)); // where Clara stands to grab it
         var device = Group("SizeDevice", r.root);
-        device.position = benchTop + Vector3.up * 0.1f;
-        Prim(PrimitiveType.Cube, "Case", device, device.position, new Vector3(0.3f, 0.2f, 0.2f), Mat("Device_Case", new Color(0.75f, 0.78f, 0.85f), 0.8f, 0.8f), false);
-        Prim(PrimitiveType.Sphere, "Core", device, device.position + Vector3.up * 0.12f, Vector3.one * 0.14f, Mat("Device_Core", Color.black, 0.9f, 0f, new Color(0.3f, 0.9f, 1f) * 5f), false);
-        PointLight(device, device.position + Vector3.up * 0.3f, new Color(0.3f, 0.9f, 1f), 2.5f, 3f);
+        device.position = benchTop + Vector3.up * 0.2f;
+        // The size device: a wrist cuff with a glowing core, hovering and turning over the bench.
+        var caseMat = Mat("Device_Case", new Color(0.75f, 0.78f, 0.85f), 0.8f, 0.8f);
+        var coreMat = Mat("Device_Core", Color.black, 0.9f, 0f, new Color(0.3f, 0.9f, 1f) * 5f);
+        Prim(PrimitiveType.Cylinder, "Cuff", device, device.position, new Vector3(0.32f, 0.07f, 0.32f), caseMat, false);
+        Prim(PrimitiveType.Cylinder, "Inner", device, device.position, new Vector3(0.24f, 0.08f, 0.24f), Mat("Device_Inner", new Color(0.1f, 0.1f, 0.12f), 0.5f), false);
+        Prim(PrimitiveType.Sphere, "Core", device, device.position + new Vector3(0f, 0.02f, 0.17f), Vector3.one * 0.12f, coreMat, false);
+        foreach (var x in new[] { -0.12f, 0.12f }) Prim(PrimitiveType.Cube, "Fin", device, device.position + new Vector3(x, 0.03f, 0.12f), new Vector3(0.03f, 0.05f, 0.1f), coreMat, false);
+        PointLight(device, device.position + Vector3.up * 0.4f, new Color(0.3f, 0.9f, 1f), 3.5f, 3.5f);
         var shadowPos = Near(r, new Vector3(2.8f, 4.1f, 1.2f));
         var shadow = AddCharacter(r, "ShadowHuman", shadowPos, 200f, 1.6f);
         if (shadow) shadow.SetActive(false);
+        // The tear in the air the Shadow comes out of (and leaves through, carrying Adam).
+        var tear = Group("Tear", r.root);
+        tear.position = shadowPos;
+        if (!Spawn(Find("Portal blue", "Assets", "Prefab") ?? "", tear, shadowPos + Vector3.up * 1.3f, 0, 1.8f))
+            Prim(PrimitiveType.Sphere, "Rift", tear, shadowPos + Vector3.up * 1.3f, new Vector3(1.6f, 2.4f, 0.1f), Mat("Tear_Glow", Color.black, 0.5f, 0, new Color(0.5f, 0.3f, 1f) * 4f), false, new Vector3(0, 200f, 0));
+        PointLight(tear, shadowPos + Vector3.up * 1.4f, new Color(0.55f, 0.35f, 1f), 3f, 7f);
+        tear.gameObject.SetActive(false);
+        var abduction = r.root.gameObject.AddComponent<AbductionScene>();
+        abduction.shadow = shadow ? shadow.transform : null; abduction.adam = adam ? adam.transform : null; abduction.tear = tear;
+        abduction.tearSound = Clip("Portal_Whoosh");
 
         var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 2f, 6f, 2.6f, 25f);
         var onAdam = ShotAt(r, "Shot_Adam", adamPos, 1.8f, 1.55f, 180f + 20f);
@@ -580,28 +761,31 @@ public static class GameBuilder
             B("Adam", "Mom! Mom, look, I finished my robot! Will you watch it walk?", 3.8f, onAdam),
             B("Clara", "In five minutes, sweetheart. I'm so close to getting the device to work.", 3.8f, onClara),
             B("Adam", "...You always say five minutes.", 3f, onAdam));
+        var shadowT = shadow ? shadow.transform : null;
         var after = Story("TheShadow", r.root,
-            B("", "The lights flicker.", 2.2f, wide),
-            B("Adam", "Mom...? MOM!", 2.2f, onShadow),
-            B("", "A giant shadow lifts Adam and steps through a tear in the air.", 3.5f, onShadow),
+            On(shadowT, "", "The lights flicker. The air behind them tears open, and something tall steps out.", 3.2f),
+            On(shadowT, "Adam", "Mom...? MOM!", 2.6f),
+            On(shadowT, "", "The Shadow lifts Adam off the floor and carries him back into the tear.", 4.6f),
             B("Clara", "ADAM! No, no, no... The device. If I can follow it...", 3.8f, onClara));
         after.beats[0].onBeat = new UnityEngine.Events.UnityEvent();
-        if (shadow) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(after.beats[0].onBeat, shadow.SetActive, true);
-        if (adam) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(after.beats[3].onBeat ??= new UnityEngine.Events.UnityEvent(), adam.SetActive, false);
-        if (shadow) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(after.beats[3].onBeat, shadow.SetActive, false);
+        UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(after.beats[0].onBeat, abduction.Play);
         r.director.intro = intro;
 
         var grab = AddZone(r, devicePos, "GrabDevice", SizeZone.Need.Any, new Vector3(1.6f, 2f, 1.6f));
-        var watch = AddZone(r, adamPos, "WatchRobot", SizeZone.Need.Any, new Vector3(1.8f, 2f, 1.8f));
+        // His robot stays on the rug where he was playing; he trails after her, and when she goes to see it he's there.
+        var watch = AddZone(r, adamPos, "WatchRobot", SizeZone.Need.Any, new Vector3(2.4f, 2f, 2.4f));
         r.director.objectives = new Objective[] { watch, grab };
         r.director.objectiveHints = new[] { "Adam wants you to see his robot. Go to him.", "Grab the size device from your workbench." };
         r.director.objectiveIntros = new StorySequence[] { null, after };
         var outro = Story("Outro", r.root,
             B("Clara", "Shrink. Grow. Whatever it takes. I'm coming, Adam.", 3.5f, onClara));
         r.director.outro = outro;
-        UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(r.director.onRoomComplete, device.gameObject.SetActive, false);
+        var pick = device.gameObject.AddComponent<DevicePickup>();
+        pick.grab = grab; pick.pickupSound = Clip("Energy_Pickup");
         AddPortal(r, shadowPos);
         r.director.exitHint = "The tear in the air is still open. Follow the Shadow!";
+        r.director.resetTools = true;
+        r.director.autoCrawl = false; // every table in the flat would drop her into a crawl
         return Done(r, "Home");
     }
 
@@ -664,15 +848,18 @@ public static class GameBuilder
         var arena = labPts.Count > 0 ? labPts.OrderBy(p => (p - aim).sqrMagnitude).First() : Ahead(r, 14f);
         var floorPts = labPts.Where(p => (p - arena).magnitude < 9f).ToList();
         if (floorPts.Count < 3) floorPts = labPts;
-        var nodes = Spread(floorPts, 4, ventPos, 3.5f)
-            .Select((p, i) => AddNode(r, p, "FloorNode" + (i + 1), new Color(1f, 0.25f, 0.35f))).ToArray();
+        // Its power runs through 4 pylons around the arena: only Big Clara is strong enough to topple one.
+        var nodes = Spread(floorPts.Where(p => (p - arena).magnitude > 3f).DefaultIfEmpty(arena).ToList(), 4, ventPos, 3.5f)
+            .Select((p, i) => AddProp(r, p, "PowerPylon" + (i + 1), "pylon", arena)).ToArray();
+        // A laser security gate between the landing spot and the rest of the lab.
+        AddLaserGate(r, Ahead(r, 3.2f));
 
         // Warden-7: the High-Poly Drone if it downloaded, else a built drone.
         var boss = Group("Warden-7", r.root);
-        boss.position = arena + Vector3.up * 5f;
+        boss.position = arena + Vector3.up * 3.4f; // low enough to stay in view
         var dronePath = Find("Drone", "Assets/R3DWorks", "Prefab") ?? Find("Drone", "Assets/AK Studio Art", "Prefab");
         var drone = dronePath != null ? Spawn(dronePath, boss, boss.position, 0, 1f) : null;
-        if (drone) Normalize(drone, 1.6f);
+        if (drone) Normalize(drone, 2.4f);
         else
         {
             var metal = Mat("Drone_Metal", new Color(0.25f, 0.27f, 0.3f), 0.8f, 0.9f);
@@ -682,10 +869,21 @@ public static class GameBuilder
             foreach (var x in new[] { -1, 1 })
                 Prim(PrimitiveType.Cylinder, "Rotor", boss, boss.position + new Vector3(x * 1.1f, 0.3f, 0), new Vector3(1.1f, 0.03f, 1.1f), metal, false);
         }
-        PointLight(boss, boss.position + Vector3.down * 0.8f, new Color(1f, 0.3f, 0.35f), 4f, 10f).transform.SetParent(boss, true);
+        PointLight(boss, boss.position + Vector3.down * 0.8f, new Color(1f, 0.3f, 0.35f), 5f, 10f).transform.SetParent(boss, true);
+        PointLight(boss, boss.position + Vector3.up * 1.2f, new Color(0.8f, 0.9f, 1f), 4f, 6f).transform.SetParent(boss, true); // rim light so it reads against the ceiling
+        // Its searchlight, and the lit circle it throws on the floor.
+        var sl = new GameObject("Searchlight").AddComponent<Light>();
+        sl.transform.SetParent(boss, false); sl.transform.position = boss.position + Vector3.down * 0.5f;
+        sl.type = LightType.Spot; sl.spotAngle = 42f; sl.range = 14f; sl.intensity = 60f; sl.color = new Color(1f, 0.95f, 0.8f); sl.shadows = LightShadows.None;
+        const string ringPath = "Assets/_Game/Generated/Searchlight_Ring.mat";
+        var ringMat = AssetDatabase.LoadAssetAtPath<Material>(ringPath);
+        if (!ringMat) { ringMat = new Material(Shader.Find("Sprites/Default")); AssetDatabase.CreateAsset(ringMat, ringPath); }
+        ringMat.color = new Color(1f, 0.95f, 0.8f, 0.28f);
+        var ring = Prim(PrimitiveType.Cylinder, "SearchlightSpot", r.root, arena + Vector3.up * 0.04f, new Vector3(4.4f, 0.005f, 4.4f), ringMat, false);
         var bc = boss.gameObject.AddComponent<Boss>();
         bc.kind = Boss.Kind.Drone; bc.displayName = "WARDEN-7"; bc.body = boss; bc.arenaCenter = arena; bc.arenaRadius = 9f; bc.hoverHeight = 5f;
-        bc.weakPoints = nodes; bc.attackInterval = 2.6f; bc.moveSpeed = 4.5f;
+        bc.weakPoints = nodes; bc.attackInterval = 2.4f; bc.moveSpeed = 4.5f; bc.hoverHeight = 3.4f;
+        bc.searchlight = sl; bc.spotRing = ring.transform; bc.spotRadius = 2.2f; bc.spotSpeed = 3.4f;
         bc.attackSound = Clip("laserLarge_000") ?? Clip("laserSmall_000");
         bc.hurtSound = Clip("explosionCrunch_000"); bc.defeatSound = Clip("lowFrequency_explosion_000");
         bc.defeatEffect = AssetDatabase.LoadAssetAtPath<GameObject>(Find("Explosion", "Assets/Hovl Studio", "Prefab") ?? "");
@@ -702,18 +900,24 @@ public static class GameBuilder
             B("Clara", "The device is still warm. Small, normal, big. Let's see what it can really do.", 4f, onClara));
         var bossIntro = Story("BossIntro", r.root,
             B("WARDEN-7", "UNREGISTERED LIFEFORM. SIZE: IRREGULAR. INITIATING CORRECTION.", 3.6f, onBoss),
-            B("Clara", "The switch woke it up! Its power runs through those glowing floor nodes... overload them and it falls.", 4.2f, onClara));
+            B("Clara", "The switch woke it up! It's fed by those power pylons... if I overload them, it falls. But that searchlight...", 4.4f, onClara));
         r.director.objectives = new Objective[] { vent, bc };
-        r.director.objectiveHints = new[] { "The lab's main power switch is inside that low vent. Crawl in with {Crawl} (or shrink with {Shrink}) and flip it.", "Overload Warden-7's 4 glowing power nodes: jump onto one, or press {Interact} next to it. When its eye glows, move! Crawl ({Crawl}) or shrink to duck its shots." };
+        r.director.objectiveHints = new[] { "The lab's main power switch is inside that low vent. Crawl in with {Crawl} (or shrink with {Shrink}) and flip it.", "Warden-7's searchlight hunts you: in the light it fires fast. Shrink ({Shrink}) to hide from it. Overload its 4 power pylons: at normal size, hold {Interact} next to one for 2 seconds, out of the light." };
         r.director.objectiveIntros = new[] { Story("VentIntro", r.root, B("Clara", "A maintenance vent. Too low to walk into... I'll have to crawl.", 3.2f, onVent)), bossIntro };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
-            B("", "Warden-7 crashes. From its wreck, Clara builds the Grapple Glove.", 4f, onBoss),
+            On(boss, "", "Warden-7 crashes to the floor. From its tow cable, Clara builds the Grapple Glove.", 4.2f),
             B("", "For a second, something tiny in little overalls darts past... and is gone.", 3.8f, wide),
             B("Clara", "...Adam has overalls just like those.", 3.2f, onClara));
+        // The way out is up on a ledge only the new Grapple Glove can reach.
         var exitAim = arena + r.Fwd * 8f;
-        AddPortal(r, labPts.Count > 0 ? labPts.Where(q => (q - arena).magnitude > 5f).DefaultIfEmpty(labPts[0]).OrderBy(q => (q - exitAim).sqrMagnitude).First() : Near(r, exitAim));
-        Connect(r, "The Shadow just went through the portal. Follow it!");
+        var exitBase = labPts.Count > 0 ? labPts.Where(q => (q - arena).magnitude > 5f && Headroom(q, 7.4f)).DefaultIfEmpty(labPts.Where(q => (q - arena).magnitude > 5f).DefaultIfEmpty(labPts[0]).OrderBy(q => (q - exitAim).sqrMagnitude).First()).OrderBy(q => (q - exitAim).sqrMagnitude).First() : Near(r, exitAim);
+        float ceiling = Physics.Raycast(exitBase + Vector3.up * 0.3f, Vector3.up, out var ceil, 20f, ~0, QueryTriggerInteraction.Ignore) ? ceil.distance + 0.3f : 20f;
+        float ledgeTop = Mathf.Clamp(ceiling - 3.0f, 3.4f, 4.6f);
+        AddLedge(r, exitBase, ledgeTop, Mat("Ledge_Panel", new Color(0.72f, 0.76f, 0.82f), 0.6f, 0.5f));
+        AddPortal(r, exitBase + Vector3.up * ledgeTop);
+        Connect(r, "The Shadow escaped through the portal up on that ledge. Aim at the glowing hook and grapple up with {UseTool}!");
+        r.director.reward = AddReward(r, "Glove", boss);
         return Done(r, "Room01");
     }
 
@@ -731,8 +935,11 @@ public static class GameBuilder
         // Stone plate that only Big Clara is heavy enough to press: it drops a log barrier.
         var platePos = Ahead(r, 7f, -2f);
         var stone = Mat("Jungle_Stone", new Color(0.45f, 0.43f, 0.4f), 0.2f);
-        Prim(PrimitiveType.Cylinder, "PressurePlate", r.root, platePos + Vector3.up * 0.06f, new Vector3(3f, 0.12f, 3f), Mat("Plate_Glow", new Color(0.4f, 0.38f, 0.33f), 0.2f, 0f, new Color(1f, 0.6f, 0.2f) * 0.6f));
-        var plate = AddZone(r, platePos, "BigPlate", SizeZone.Need.Big, new Vector3(3.2f, 6f, 3.2f), 2f);
+        // ...up on a rock pillar: only the Grapple Glove (from the lab) gets her up there.
+        AddLedge(r, platePos, 4.5f, stone, 4.4f);
+        var plateTop = platePos + Vector3.up * 4.5f;
+        Prim(PrimitiveType.Cylinder, "PressurePlate", r.root, plateTop + Vector3.up * 0.06f, new Vector3(3f, 0.12f, 3f), Mat("Plate_Glow", new Color(0.4f, 0.38f, 0.33f), 0.2f, 0f, new Color(1f, 0.6f, 0.2f) * 0.6f));
+        var plate = AddZone(r, plateTop, "BigPlate", SizeZone.Need.Big, new Vector3(3.2f, 4f, 3.2f), 2f);
         var barrierPos = Ahead(r, 11f);
         var barrier = Group("LogBarrier", r.root);
         barrier.position = barrierPos;
@@ -760,8 +967,8 @@ public static class GameBuilder
         foreach (var x in new[] { -0.35f, 0.35f }) Prim(PrimitiveType.Capsule, "Leg", rip, arena + new Vector3(x, 0.6f, -0.1f), new Vector3(0.35f, 0.65f, 0.35f), hide, false);
         rip.rotation = Quaternion.Euler(0, r.yaw + 180f, 0);
         }
-        var trees = Spread(r.open.Where(p => (p - arena).magnitude < 11f).ToList(), 4, arena, 3.5f)
-            .Select((p, i) => AddNode(r, p, "DeadTree" + (i + 1), new Color(1f, 0.6f, 0.15f))).ToArray();
+        var trees = Spread(r.open.Where(p => (p - arena).magnitude < 11f && (p - arena).magnitude > 3f).ToList(), 4, arena, 3.5f)
+            .Select((p, i) => AddProp(r, p, "DeadTree" + (i + 1), "tree", arena)).ToArray();
         var bc = rip.gameObject.AddComponent<Boss>();
         bc.kind = Boss.Kind.Stalker; bc.displayName = "RIPJAW"; bc.body = rip; bc.arenaCenter = arena; bc.arenaRadius = 9f; bc.moveSpeed = 3.6f; bc.attackInterval = 3.3f;
         bc.weakPoints = trees;
@@ -778,22 +985,24 @@ public static class GameBuilder
         var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 5f, 10f, 4f, 30f);
         var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 200f);
         var onRip = Shot("Shot_Ripjaw", r.root, arena - r.Fwd * 7f + Vector3.up * 1.6f, arena + Vector3.up * 1.8f);
-        var onPlate = ShotAt(r, "Shot_Plate", platePos, 5f, 2f, 150f);
+        var onPlate = ShotAt(r, "Shot_Plate", platePos, 9f, 3.5f, 150f);
         r.director.intro = Story("Intro", r.root,
             B("", "The portal spits her out into heat, green and noise.", 3.6f, wide),
             B("Clara", "A jungle. And those little people again... they keep running from me.", 4f, onClara));
         r.director.objectives = new Objective[] { plate, bc };
-        r.director.objectiveHints = new[] { "That stone plate looks heavy. Grow with {Grow} and stand on it.", "It can't be hurt directly. When it roars, sidestep the charge! Grow and slam the 4 dead trees around it. It gets angrier with every one." };
+        r.director.objectiveHints = new[] { "The pressure plate is on top of that rock pillar. Aim at the glowing hook and grapple up with {UseTool}, then grow with {Grow} and stand on it.", "It can't be hurt directly. When it roars, sidestep the charge! Grow and slam the 4 dead trees around it. It gets angrier with every one." };
         r.director.objectiveIntros = new[] {
-            Story("PlateIntro", r.root, B("Clara", "Logs block the way, and there's a pressure plate. I'll need my full weight.", 3.6f, onPlate)),
+            Story("PlateIntro", r.root, B("Clara", "Logs block the way... and the pressure plate is up on that rock. Good thing I built the glove.", 3.8f, onPlate)),
             Story("RipIntro", r.root, On(bossT, "", "The ground shakes. Something huge steps out of the trees.", 3f), On(bossT, "Clara", "Stay calm, Clara. When it roars, it charges. Dodge it... and those dead trees could bring it down.", 4.2f)) };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
-            On(bossT, "", "The beast collapses under the falling trees. In the amber of its den, Clara finds the Chrono-Amber.", 4.4f),
+            On(bossT, "", "The beast collapses under the falling trees. In the amber of its den, Clara finds the Chrono-Amber: a stone that holds time still.", 4.8f),
             B("Clara", "Another core is missing from my belt. Who keeps taking them?", 3.4f, onClara),
             B("", "Every time she grows, the screen's edges stay a little darker.", 3.4f, wide));
         AddPortal(r, Near(r, arena + r.Fwd * 7f));
         Connect(r, "The Shadow slipped through another portal. Don't lose it!");
+        r.director.toolsAtStart = Tool.Grapple;
+        r.director.reward = AddReward(r, "Amber", rip);
         return Done(r, "Room02");
     }
 
@@ -829,7 +1038,8 @@ public static class GameBuilder
         chase.thief = adam ? adam.transform : null;
         chase.hidingSpots = spots.Select((p, i) => { var t = Group("Hide" + i, r.root); t.position = p; return t; }).ToArray();
         chase.tagSound = Clip("Tiny_Pop"); chase.laughSound = Clip("Tiny_Chatter");
-        chase.runSpeed = 3.1f; chase.tagsNeeded = 4;
+        chase.runSpeed = 3.5f; chase.tagsNeeded = 4;
+        if (adam) adam.AddComponent<Freezable>();
 
         AddEnergyCores(r, 3);
         AddTinies(r, 4, Ahead(r, 5f));
@@ -842,7 +1052,7 @@ public static class GameBuilder
             B("", "Bells that never ring. Gears that never turn. A courtyard frozen at midnight.", 4.2f, wide),
             B("Clara", "Two sets of footprints. A child's... and a pair that match my boots exactly.", 4.2f, onClara));
         r.director.objectives = new Objective[] { vent, chase };
-        r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Tag the little thief 4 times! Stay Normal or Small, he hides from Big you, and he gets faster each time." };
+        r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Tag the little thief 4 times! He's too quick to catch, so freeze him with the Chrono-Amber ({UseTool}) and grab him. He hides from Big you." };
         r.director.objectiveIntros = new[] {
             Story("HoleIntro", r.root, B("Clara", "The release lever is through that hatch.", 3f, onHole)),
             Story("ThiefIntro", r.root,
@@ -855,7 +1065,9 @@ public static class GameBuilder
             On(adam ? adam.transform : null, "Clara", "Adam's toy robot. ...Adam? Is that... you?", 3.6f),
             B("", "In the polished brass, her reflection moves a beat late, and a little too big.", 4f, onClara));
         AddPortal(r, Near(r, r.spawn + r.Fwd * 16f));
+        r.director.reward = AddReward(r, "Robot", adam ? adam.transform : null);
         Connect(r, "The Shadow is heading home... through the last portal.");
+        r.director.toolsAtStart = Tool.Grapple | Tool.Freeze;
         return Done(r, "Room03");
     }
 
@@ -898,9 +1110,10 @@ public static class GameBuilder
 
         var heart = Ahead(r, 15f);
         var towers = Spread(r.open.Where(p => (p - heart).magnitude < 11f).ToList(), 4, heart, 3.5f)
-            .Select((p, i) => AddNode(r, p, "Tower" + (i + 1), new Color(0.6f, 0.35f, 1f))).ToArray();
+            .Select((p, i) => AddProp(r, p, "Tower" + (i + 1), "blocks", heart)).ToArray();
         var shadow = AddCharacter(r, "ShadowHuman", heart + r.Fwd * 6f, r.yaw + 180f, 4.5f);
         var bc = (shadow ? shadow : Group("Shadow", r.root).gameObject).AddComponent<Boss>();
+        bc.gameObject.AddComponent<Freezable>();
         bc.kind = Boss.Kind.Giant; bc.displayName = "THE SHADOW"; bc.body = bc.transform; bc.arenaCenter = heart; bc.arenaRadius = 11f; bc.attackInterval = 3.6f;
         bc.weakPoints = towers;
         bc.attackSound = Clip("impactSoft_heavy_002"); bc.hurtSound = Clip("Lullaby_Hum3"); bc.defeatSound = Clip("Portal_Whoosh");
@@ -922,7 +1135,7 @@ public static class GameBuilder
             B("Clara", "Our fort. We built this for his sixth birthday.", 3.4f, onClara),
             B("", "Adam's drawings hang everywhere: \"me and mom\", \"our fort\", \"mom's lab\". The last shows a tall dark figure with Mom's hair.", 5f, onClara));
         r.director.objectives = new Objective[] { gateZone, bc, nook };
-        r.director.objectiveHints = new[] { "Go to the cardboard gate.", "Grow with {Grow} and land on the 4 cushion-tower lights! Jump the Shadow's shockwaves.", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
+        r.director.objectiveHints = new[] { "Go to the cardboard gate.", "Grow with {Grow} and knock down the 4 toy-block towers ({Interact} up close, or land on them). Jump its shockwaves, or freeze it with the Chrono-Amber ({UseTool}).", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
         r.director.objectiveIntros = new[] {
             null,
             Story("Password", r.root, B("", "\"Adam's castle. Password: robot.\"", 3f, onGate), B("Clara", "R... O... B... O... T.", 2.6f, onGate), B("", "The Shadow rises over the fort.", 3f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)),
@@ -949,6 +1162,7 @@ public static class GameBuilder
         r.director.outro = reveal;
         r.director.autoAdvance = true;
         Connect(r, "", false);
+        r.director.toolsAtStart = Tool.Grapple | Tool.Freeze;
         Save();
         return Done(r, "Room04");
     }

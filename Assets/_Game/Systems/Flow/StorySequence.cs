@@ -51,6 +51,18 @@ public class StorySequence : MonoBehaviour
 
     static Bounds BoundsOf(Transform t)
     {
+        // Characters: measure from the skeleton (a skinned mesh that was just switched on can report stale bounds).
+        var an = t.GetComponentInChildren<Animator>();
+        if (an && an.isHuman)
+        {
+            var head = an.GetBoneTransform(HumanBodyBones.Head);
+            if (head)
+            {
+                float top = head.position.y + 0.15f * t.lossyScale.y, bottom = t.position.y;
+                var c = new Vector3(head.position.x, (top + bottom) * 0.5f, head.position.z);
+                return new Bounds(c, new Vector3(0.6f * t.lossyScale.y, Mathf.Max(0.1f, top - bottom), 0.6f * t.lossyScale.y));
+            }
+        }
         var rs = t.GetComponentsInChildren<Renderer>();
         if (rs.Length == 0) return new Bounds(t.position + Vector3.up * 0.5f, Vector3.one);
         var b = rs[0].bounds; foreach (var r in rs) if (!(r is ParticleSystemRenderer)) b.Encapsulate(r.bounds);
@@ -179,6 +191,8 @@ public class StorySequence : MonoBehaviour
             else if (live) FrameClara(player.transform, out livePos, out liveLook);
             bool hasShot = (b.shot || live) && cam;
             if (hasShot && follow) follow.enabled = false;
+            // A subject that moves during the beat (the Shadow walking off) is kept in frame by turning to follow it.
+            Vector3 subj0 = live && b.subject ? BoundsOf(b.subject).center : default;
             // Leaves and pickups have no colliders to dodge, so clip anything right at the lens.
             if (hasShot) cam.nearClipPlane = live ? Mathf.Clamp(Vector3.Distance(livePos, liveLook) * 0.3f, 0.05f, 2.5f) : baseNear;
 
@@ -193,7 +207,9 @@ public class StorySequence : MonoBehaviour
                     {
                         float sc = player.transform.lossyScale.y;
                         target = livePos + (liveLook - livePos).normalized * (0.25f * sc * t / b.seconds);
-                        rot = Quaternion.LookRotation(liveLook - target);
+                        var lk = liveLook;
+                        if (b.subject && b.subject.gameObject.activeInHierarchy) lk += BoundsOf(b.subject).center - subj0;
+                        rot = Quaternion.LookRotation(lk - target);
                     }
                     else
                     {

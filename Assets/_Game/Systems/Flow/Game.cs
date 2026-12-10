@@ -52,11 +52,11 @@ public class Game : MonoBehaviour
         UIKit.Image(barBottom, Color.black);
 
         // Subtitles.
-        var sub = UIKit.Rect("Subtitles", transform, 0.5f, 0f, new Vector2(0, 40), new Vector2(1500, 150), new Vector2(0.5f, 0f));
+        var sub = UIKit.Rect("Subtitles", transform, 0.5f, 0f, new Vector2(0, 135), new Vector2(1500, 150), new Vector2(0.5f, 0f)); // clear of the letterbox bar, room for two lines
         subtitleGroup = sub.gameObject.AddComponent<CanvasGroup>();
         subtitleGroup.alpha = 0;
         speakerLabel = UIKit.Text(UIKit.Rect("Speaker", sub, 0.5f, 1f, Vector2.zero, new Vector2(1500, 44), new Vector2(0.5f, 1f)), "", 32, TextAlignmentOptions.Center, new Color(1f, 0.78f, 0.45f), true);
-        lineLabel = UIKit.Text(UIKit.Rect("Line", sub, 0.5f, 1f, new Vector2(0, -46), new Vector2(1500, 104), new Vector2(0.5f, 1f)), "", 38, TextAlignmentOptions.Top);
+        lineLabel = UIKit.Text(UIKit.Rect("Line", sub, 0.5f, 1f, new Vector2(0, -46), new Vector2(1360, 104), new Vector2(0.5f, 1f)), "", 36, TextAlignmentOptions.Top);
 
         // Room title card.
         var card = UIKit.Rect("TitleCard", transform, 0.5f, 0.62f, Vector2.zero, new Vector2(1600, 220));

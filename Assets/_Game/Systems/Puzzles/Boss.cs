@@ -43,6 +43,15 @@ public class Boss : Objective
     public bool chargeAttack;          // roar, then a straight charge Clara can sidestep
     bool charging;
     Vector3 lastPos;
+    [Header("Drone searchlight (Warden-7)")]
+    public Light searchlight;          // aimed at the spot it is searching
+    public Transform spotRing;         // the lit circle on the floor
+    public float spotRadius = 2.2f, spotSpeed = 3.4f;
+    Vector3 spot; bool spotted, spotInit;
+    /// <summary>The drone's searchlight is on Clara (and she's not Small enough to hide).</summary>
+    public bool Spotted => spotted;
+    /// <summary>When any boss's searchlight last had Clara (pylons check this to interrupt an overload).</summary>
+    public static float LastSpottedTime = -10f;
 
     float attackTimer, angle, stun;
     Vector3 velocity;
@@ -119,6 +128,7 @@ public class Boss : Objective
     void Update()
     {
         if (!active || !Player) return;
+        if (Freezable.IsFrozen(this)) return; // held in Chrono-Amber
         stun -= Time.deltaTime;
         var target = Player.transform.position;
         switch (kind)
@@ -155,7 +165,29 @@ public class Boss : Objective
         }
         lastPos = body.position;
 
-        attackTimer -= Time.deltaTime;
+        bool hidden = false;
+        if (kind == Kind.Drone && (searchlight || spotRing))
+        {
+            // The searchlight drifts after Clara. Small, she's too little for it to pick out;
+            // caught in it at Normal or Big size, the drone locks on and fires much faster.
+            var floorY = arenaCenter.y + 0.04f;
+            var pp = Player.transform.position;
+            if (!spotInit) { spot = new Vector3(body.position.x, floorY, body.position.z); spotInit = true; }
+            var goal = new Vector3(pp.x, floorY, pp.z);
+            spot = Vector3.MoveTowards(spot, goal, spotSpeed * (stun > 0 ? 0.3f : 1f) * Time.deltaTime);
+            bool small = PlayerSize && PlayerSize.Size == global::PlayerSize.Small;
+            var fl = pp - spot; fl.y = 0;
+            bool wasSpotted = spotted;
+            spotted = !small && fl.magnitude < spotRadius;
+            if (spotted) LastSpottedTime = Time.time;
+            hidden = small && !spotted;
+            if (spotted && !wasSpotted) { GameHUD.Hint("SPOTTED! Get out of the light, or shrink to hide!", 1.6f); if (attackTimer > 0.9f) attackTimer = 0.9f; }
+            var col = spotted ? new Color(1f, 0.2f, 0.25f) : new Color(1f, 0.95f, 0.8f);
+            if (spotRing) { spotRing.position = spot; spotRing.localScale = new Vector3(spotRadius * 2f, spotRing.localScale.y, spotRadius * 2f); var rr = spotRing.GetComponent<Renderer>(); if (rr) rr.material.color = new Color(col.r, col.g, col.b, 0.28f); }
+            if (searchlight) { searchlight.transform.rotation = Quaternion.LookRotation(spot - searchlight.transform.position); searchlight.color = col; }
+        }
+
+        attackTimer -= Time.deltaTime * (spotted ? 2.4f : hidden ? 0f : 1f);
         if (attackTimer <= 0 && stun <= 0 && !charging)
         {
             attackTimer = attackInterval * Random.Range(0.8f, 1.2f);

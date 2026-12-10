@@ -38,6 +38,8 @@ public class PlayerController : MonoBehaviour
     public AudioClip jumpSound;
 
     public bool InputLocked { get; set; }
+    /// <summary>Drop into a crawl automatically at low openings (off in the flat, where every table would trigger it).</summary>
+    public static bool AutoCrawl = true;
     public bool Crawling { get; private set; }
     /// <summary>Gait cycle for the crawl pose (advances with distance crawled).</summary>
     public float CrawlPhase { get; private set; }
@@ -50,6 +52,8 @@ public class PlayerController : MonoBehaviour
 
     /// <summary>Extra velocity from the world (fans, wind, conveyors). Reset every frame by the caller.</summary>
     [NonSerialized] public Vector3 externalVelocity;
+    /// <summary>No gravity or own movement this frame (being pulled by the grapple). Reset every frame.</summary>
+    [NonSerialized] public bool suspended;
 
     CharacterController controller;
     SizeDevice size;
@@ -70,6 +74,7 @@ public class PlayerController : MonoBehaviour
         audioSource.playOnAwake = false;
         if (cameraTransform == null && Camera.main != null) cameraTransform = Camera.main.transform;
         if (!GetComponent<PlayerHealth>()) gameObject.AddComponent<PlayerHealth>();
+        if (!GetComponent<ToolBelt>()) gameObject.AddComponent<ToolBelt>();
         standHeight = controller.height;
         baseStepOffset = controller.stepOffset;
         standCenter = controller.center;
@@ -103,7 +108,7 @@ public class PlayerController : MonoBehaviour
         var p = transform.position;
         float reach = (controller.radius + 0.45f) * sc;
         bool high = Physics.Raycast(p + Vector3.up * standHeight * 0.58f * sc, dir, reach, mask, QueryTriggerInteraction.Ignore)
-                 || Physics.Raycast(p + Vector3.up * standHeight * 0.75f * sc, dir, reach, mask, QueryTriggerInteraction.Ignore);
+                 && Physics.Raycast(p + Vector3.up * standHeight * 0.75f * sc, dir, reach, mask, QueryTriggerInteraction.Ignore);
         bool lowFree = !Physics.Raycast(p + Vector3.up * crawlHeight * 0.45f * sc, dir, reach + 0.3f * sc, mask, QueryTriggerInteraction.Ignore);
         return high && lowFree;
     }
@@ -135,7 +140,7 @@ public class PlayerController : MonoBehaviour
             else if (CanStand()) SetCrawl(false);
             else GameHUD.Hint("Not enough room to stand up here.", 2f);
         }
-        if (!Crawling && groundedNow && moveDir.sqrMagnitude > 0.04f && LowGapAhead(moveDir.normalized)) SetCrawl(true, true);
+        if (AutoCrawl && !Crawling && groundedNow && moveDir.sqrMagnitude > 0.04f && LowGapAhead(moveDir.normalized)) SetCrawl(true, true);
         if (Crawling && autoCrawl)
         {
             clearTime = CanStand() ? clearTime + Time.deltaTime : 0f;
@@ -181,8 +186,10 @@ public class PlayerController : MonoBehaviour
         // her full-size amount and bump into low ceilings (like a vent opening). Keep it in proportion.
         float sc = transform.lossyScale.y;
         controller.stepOffset = Mathf.Min(baseStepOffset * sc, controller.height * sc * 0.3f);
+        if (suspended) { horizontalVelocity = Vector3.zero; verticalVelocity = 0f; }
         controller.Move((horizontalVelocity + externalVelocity + Vector3.up * verticalVelocity) * Time.deltaTime);
         externalVelocity = Vector3.zero;
+        suspended = false;
 
         // Landing feedback.
         if (!wasGrounded && controller.isGrounded && fallSpeed > 3f)

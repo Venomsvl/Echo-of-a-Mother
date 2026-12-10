@@ -307,6 +307,22 @@ public static class CharacterRigger
 
         // Weights: 8 nearest template vertices, inverse-distance blended, never across left/right.
         var boneSide = bones.Select(b => Mathf.Abs(b.position.x - tb.center.x) > H * 0.03f ? Mathf.Sign(b.position.x - tb.center.x) : 0f).ToArray();
+        // His hands are a different size from the template's, so finger weights land on the wrong
+        // fingers and the idle pose's finger curl twists them. Fingers move rigidly with the hand.
+        bool IsFinger(Transform b) { var n = b.name.ToLowerInvariant(); return n.Contains("thumb") || n.Contains("index") || n.Contains("middle") || n.Contains("ring") || n.Contains("pinky"); }
+        var remap = new int[bones.Count];
+        for (int bi = 0; bi < bones.Count; bi++)
+        {
+            remap[bi] = bi;
+            if (!IsFinger(bones[bi])) continue;
+            for (var up = bones[bi].parent; up; up = up.parent)
+                if (up.name.ToLowerInvariant().Contains("hand") && !IsFinger(up))
+                {
+                    if (!boneIdx.TryGetValue(up, out int hi)) { hi = bones.Count; bones.Add(up); boneIdx[up] = hi; }
+                    remap[bi] = hi; break;
+                }
+        }
+        if (boneSide.Length < bones.Count) boneSide = bones.Select(b => Mathf.Abs(b.position.x - tb.center.x) > H * 0.03f ? Mathf.Sign(b.position.x - tb.center.x) : 0f).ToArray();
         var weights = new BoneWeight[verts.Count];
         var acc = new Dictionary<int, float>();
         for (int i = 0; i < verts.Count; i++)
@@ -317,7 +333,7 @@ public static class CharacterRigger
             foreach (var (j, d) in grid.KNearest(p, 8))
             {
                 float f = 1f / (d * d + 1e-6f); var w = srcW[j];
-                void Add(int b, float bw) { if (bw <= 0f) return; if (side != 0f && boneSide[b] != 0f && boneSide[b] != side) return; acc[b] = (acc.TryGetValue(b, out var o) ? o : 0f) + bw * f; }
+                void Add(int b, float bw) { if (bw <= 0f) return; b = b < remap.Length ? remap[b] : b; if (side != 0f && boneSide[b] != 0f && boneSide[b] != side) return; acc[b] = (acc.TryGetValue(b, out var o) ? o : 0f) + bw * f; }
                 Add(w.boneIndex0, w.weight0); Add(w.boneIndex1, w.weight1); Add(w.boneIndex2, w.weight2); Add(w.boneIndex3, w.weight3);
             }
             if (acc.Count == 0) { var w0 = srcW[grid.Nearest(p)]; acc[w0.boneIndex0] = 1f; }

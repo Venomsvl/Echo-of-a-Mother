@@ -45,7 +45,7 @@ public class ThiefChase : Objective
         float moving = 0;
         var playerD = Vector3.Distance(Player.transform.position, thief.position);
         flee -= Time.deltaTime;
-        bool chased = playerD < 6f || flee > 0f;
+        bool chased = (playerD < 6f || flee > 0f) && !Freezable.IsFrozen(thief);
         if (to.magnitude > 0.2f && chased)
         {
             var dir = StepDir(to.normalized);
