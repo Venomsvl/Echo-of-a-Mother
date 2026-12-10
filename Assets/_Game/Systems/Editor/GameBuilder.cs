@@ -967,7 +967,7 @@ public static class GameBuilder
         AddLookVolume("Room01", 0.9f, 0.35f, new Color(0.9f, 0.95f, 1f), 0.25f);
         r.director.roomTitle = "Room 1: The Future Lab";
         r.director.roomSubtitle = "Year 2149. Something here remembers you.";
-        r.director.music = Load<AudioClip>("Exploration", "Assets") ?? Clip("Music_Room1_Lab_Synth");
+        r.director.music = Clip("Music_Room1_Futuristic") ?? Clip("Music_Room1_Lab_Synth");
         r.director.musicVolume = 0.45f;
 
         var shell = Mat("Lab_Shell", new Color(0.55f, 0.6f, 0.68f), 0.7f, 0.6f);
@@ -1071,7 +1071,7 @@ public static class GameBuilder
         AddLookVolume("Room02", 0.6f, 0.1f, new Color(1f, 0.97f, 0.9f), 0.25f);
         r.director.roomTitle = "Room 2: The Jungle";
         r.director.roomSubtitle = "Sixty-six million years ago. Something is hunting.";
-        r.director.music = Clip("Music_Room2_Jungle_Drums");
+        r.director.music = Clip("Music_Room2_Jungle") ?? Clip("Music_Room2_Jungle_Drums");
         r.director.musicVolume = 0.5f;
 
         // Stone plate that only Big Clara is heavy enough to press: it drops a log barrier.
@@ -1265,7 +1265,7 @@ public static class GameBuilder
         AddLookVolume("Room03", 0.7f, 0.6f, new Color(1f, 0.93f, 0.85f), 0.3f);
         r.director.roomTitle = "Room 3: The Stopped Courtyard";
         r.director.roomSubtitle = "Nowhere and no when. Every clock froze at midnight.";
-        r.director.music = Clip("Music_Room3_Clocktower_MusicBox");
+        r.director.music = Clip("Music_Room3_Courtyard") ?? Clip("Music_Room3_Clocktower_MusicBox");
         r.director.musicVolume = 0.5f;
 
         // A mouse-hole in a wooden panel: only Small Clara fits.
@@ -1338,7 +1338,7 @@ public static class GameBuilder
         AddLookVolume("Room04", 0.9f, 0f, new Color(1f, 0.9f, 0.85f), 0.35f);
         r.director.roomTitle = "Room 4: The Pillow Fort";
         r.director.roomSubtitle = "Not a time. A memory.";
-        r.director.music = Clip("Music_Room4_Fort_Lullaby");
+        r.director.music = Clip("Music_Room4_Fort") ?? Clip("Music_Room4_Fort_Lullaby");
         r.director.musicVolume = 0.45f;
 
         // Small clutter shouldn't yank the camera in front of Clara.
@@ -1448,7 +1448,7 @@ public static class GameBuilder
             Story("CastleIntro", r.root, B("", "A cardboard wall: \"ADAM'S CASTLE. Keep out (exept mom).\" A dead keypad is taped beside the door, with a card slot.", 4f, onGate), B("Clara", "A card slot... Warden-7's keycard. Let's see if it opens a six-year-old's castle.", 3.8f, onClara), B("", "Across the fort sits his old TV, dark for now.", 3f, onTV), B("Clara", "He always hid the real password among fake ones. Only the blue ones, right, Adam?", 3.6f, onClara)),
             Story("Password", r.root, B("", "The door drops flat. Behind it, the Shadow rises over the fort.", 3.4f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)),
             Story("Gap", r.root, B("", "The Shadow curls around the heart of the fort. A gap opens in the blankets.", 4f, onNook)) };
-        r.director.objectiveMusic = new[] { null, Clip("Music_Room4_Shadow_Minor"), Clip("Music_Room4_Fort_Lullaby") };
+        r.director.objectiveMusic = new[] { null, Clip("Music_Room4_Shadow_Minor"), Clip("Music_Room4_Fort") ?? Clip("Music_Room4_Fort_Lullaby") };
 
         var reveal = Story("Reveal", r.root,
             B("", "A figure sits with its back turned, holding their old storybook.", 3.6f, onNook),
@@ -1466,6 +1466,12 @@ public static class GameBuilder
         reveal.fadeOutAtEnd = true;
         reveal.beats[1].onBeat = new UnityEngine.Events.UnityEvent();
         if (figure) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(reveal.beats[1].onBeat, figure.SetActive, true);
+        // Her lullaby begins as she chooses to rewind time, and carries on into the ending.
+        var rewindMusic = Group("RewindLullaby", r.root).gameObject.AddComponent<EndingMusic>();
+        rewindMusic.clip = Clip("Music_Ending_Lullaby"); rewindMusic.playOnStart = false; rewindMusic.volume = 0.55f;
+        var chooseBeat = reveal.beats[reveal.beats.Length - 1];
+        chooseBeat.onBeat = new UnityEngine.Events.UnityEvent();
+        UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(chooseBeat.onBeat, rewindMusic.Play);
         reveal.beats[5].onBeat = new UnityEngine.Events.UnityEvent();
         if (adam) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(reveal.beats[5].onBeat, adam.SetActive, true);
         r.director.outro = reveal;
@@ -1517,7 +1523,7 @@ public static class GameBuilder
         story.letterbox = true;
         UnityEditor.Events.UnityEventTools.AddPersistentListener(story.onFinished, credits.Roll);
         var music = new GameObject("EndingMusic").AddComponent<EndingMusic>();
-        music.clip = Clip("Music_Ending_SoloPiano");
+        music.clip = Clip("Music_Ending_Lullaby") ?? Clip("Music_Ending_SoloPiano"); music.volume = 0.55f;
         Save();
         return "Ending built";
     }

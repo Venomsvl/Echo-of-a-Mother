@@ -498,3 +498,17 @@ For each room it:
   - The level floor made a lip of up to about 0.4 m, and Small Clara's step is about 0.11 m. The floor is removed, since the site is flat to within 0.3 m anyway.
   - The solid end discs, which looked closed, are replaced with open cut-wood frames, and there's a warm light at each opening.
   - Tested: Small Clara walks in from the ground (nest done), and crawling at normal size passes all the way through.
+
+## Step 33: Our own music
+
+Five tracks from the team, in `Assets/_Game/Audio/Music`, imported as streamed Vorbis:
+
+| Track | Plays in |
+|---|---|
+| Futuristic music | Room 1: The Lab |
+| Jungle music | Room 2: The Jungle (the stone hold and the boss keep the chase track) |
+| Courtyard music | Room 3: The Stopped Courtyard (the thief chase keeps the chase track) |
+| Fort music | Room 4: The Pillow Fort (the Shadow fight keeps its minor-key track; the fort music returns after) |
+| Lullaby | The time rewind: it starts on "She chooses it." (a new `EndingMusic.Play` cue on the reveal's last beat) and carries on into the Ending scene without restarting |
+
+`EndingMusic` can now start on cue as well as on Start. Tested: the fort track plays → the cue swaps to the lullaby → after loading the Ending it is the same playthrough (7.5 s → 30.3 s), not a restart.
