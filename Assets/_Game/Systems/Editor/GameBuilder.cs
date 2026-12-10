@@ -1425,48 +1425,59 @@ public static class GameBuilder
         // Adam's toy robot (dropped in the courtyard) makes the Shadow reel back.
         var toy = bc.gameObject.AddComponent<ShadowToy>(); toy.boss = bc; toy.sound = Clip("Lullaby_Hum3");
         bc.attackSound = Clip("impactSoft_heavy_002"); bc.hurtSound = Clip("Lullaby_Hum3"); bc.defeatSound = Clip("Portal_Whoosh");
-        var nook = AddZone(r, Near(r, heart), "ReadingNook", SizeZone.Need.Small, new Vector3(2.5f, 2f, 2.5f));
-        Prim(PrimitiveType.Cylinder, "NookGlow", r.root, nook.transform.position + Vector3.up * 0.02f, new Vector3(2.4f, 0.02f, 2.4f), Mat("Nook_Glow", Color.black, 0.5f, 0, new Color(1f, 0.85f, 0.5f) * 1.5f), false);
-        var figure = AddCharacter(r, "ShadowHuman", nook.transform.position + r.Fwd * 1.2f, r.yaw, 1f);
+        // The reveal is staged at the heart of the fort: Clara and the Shadow face to face (same height),
+        // Adam beside them. RevealStage puts everyone on the real floor when the talk starts.
+        var talk = Near(r, heart);
+        var stage = Group("RevealStage", r.root).gameObject.AddComponent<RevealStage>();
+        stage.claraSpot = Group("Talk_Clara", r.root); stage.claraSpot.position = talk - r.Fwd * 1.3f;
+        stage.figureSpot = Group("Talk_Shadow", r.root); stage.figureSpot.position = talk + r.Fwd * 1.3f;
+        stage.adamSpot = Group("Talk_Adam", r.root); stage.adamSpot.position = talk + r.Right * 1.5f;
+        Prim(PrimitiveType.Cylinder, "TalkGlow", r.root, talk + Vector3.up * 0.02f, new Vector3(4.2f, 0.02f, 4.2f), Mat("Nook_Glow", Color.black, 0.5f, 0, new Color(1f, 0.85f, 0.5f) * 1.2f), false);
+        var figure = AddCharacter(r, "ShadowHuman", stage.figureSpot.position, r.yaw, 1f);
         if (figure) figure.SetActive(false);
-        var adam = AddCharacter(r, "AdamKid", nook.transform.position - r.Right * 1.5f, r.yaw + 90f, 0.22f);
+        var adam = AddCharacter(r, "AdamKid", stage.adamSpot.position, r.yaw - 90f, 1f); // a normal-sized boy, easy to see
         if (adam) adam.SetActive(false);
+        stage.figure = figure; stage.adam = adam;
 
         var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 5f, 9f, 3.5f, 20f);
         var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 200f);
         var onGate = ShotAt(r, "Shot_Gate", gatePos, 6f, 1.6f, 180f + 10f);
         var onTV = screen ? Shot("Shot_TV", r.root, tvText.transform.position - tvText.transform.forward * 9f + Vector3.down * 1.5f, tvText.transform.position) : onGate;
         var onShadow = ShotAt(r, "Shot_Shadow", heart + r.Fwd * 6f, 14f, 3.5f, 180f);
-        var onNook = ShotAt(r, "Shot_Nook", nook.transform.position, 2.4f, 1.55f, 180f);
-        var onFigure = ShotAt(r, "Shot_Figure", nook.transform.position + r.Fwd * 1.2f, 1.6f, 1.55f, 0f);
+        Vector3 cs = stage.claraSpot.position, fs = stage.figureSpot.position, asp = stage.adamSpot.position;
+        var onTwo = Shot("Shot_TalkSide", r.root, talk - r.Right * 4.6f + Vector3.up * 1.7f, talk + Vector3.up * 1.15f);                       // both in profile
+        var onFigure = Shot("Shot_OverClara", r.root, cs - r.Fwd * 1.1f - r.Right * 0.55f + Vector3.up * 1.75f, fs + Vector3.up * 1.45f);    // over her shoulder onto the Shadow
+        var onClaraTalk = Shot("Shot_OverShadow", r.root, fs + r.Fwd * 1.1f - r.Right * 0.55f + Vector3.up * 1.75f, cs + Vector3.up * 1.45f); // over its shoulder onto Clara
+        var onAdam = Shot("Shot_Adam", r.root, talk - r.Right * 0.6f - r.Fwd * 0.4f + Vector3.up * 1.35f, asp + Vector3.up * 0.9f);
         r.director.intro = Story("Intro", r.root,
             B("", "Blanket walls. Cushion towers. Fairy lights strung overhead.", 3.6f, wide),
             B("Clara", "Our fort. We built this for his sixth birthday.", 3.4f, onClara),
             B("", "Adam's drawings hang everywhere: \"me and mom\", \"our fort\", \"mom's lab\". The last shows a tall dark figure with Mom's hair.", 5f, onClara));
-        r.director.objectives = new Objective[] { gateZone, bc, nook };
-        r.director.objectiveHints = new[] { "Adam's castle is locked. Swipe Warden-7's keycard at the keypad on the wall ({Interact}). Then watch his TV (high up at the back): only the BLUE numbers count, in order. Type them on the keypad.", "Grow with {Grow} and knock down the 4 toy-block towers ({Interact} up close). Jump its purple shockwaves. Hold up Adam's robot with {UseTool} to make it reel back. Later it slams twice and throws shadow orbs, so keep moving.", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
+        r.director.objectives = new Objective[] { gateZone, bc };
+        r.director.objectiveHints = new[] { "Adam's castle is locked. Swipe Warden-7's keycard at the keypad on the wall ({Interact}). Then watch his TV (high up at the back): only the BLUE numbers count, in order. Type them on the keypad.", "Grow with {Grow} and knock down the 4 toy-block towers ({Interact} up close). Jump its purple shockwaves. Hold up Adam's robot with {UseTool} to make it reel back. Later it slams twice and throws shadow orbs, so keep moving." };
         r.director.objectiveIntros = new[] {
             Story("CastleIntro", r.root, B("", "A cardboard wall: \"ADAM'S CASTLE. Keep out (exept mom).\" A dead keypad is taped beside the door, with a card slot.", 4f, onGate), B("Clara", "A card slot... Warden-7's keycard. Let's see if it opens a six-year-old's castle.", 3.8f, onClara), B("", "Across the fort sits his old TV, dark for now.", 3f, onTV), B("Clara", "He always hid the real password among fake ones. Only the blue ones, right, Adam?", 3.6f, onClara)),
-            Story("Password", r.root, B("", "The door drops flat. Behind it, the Shadow rises over the fort.", 3.4f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)),
-            Story("Gap", r.root, B("", "The Shadow curls around the heart of the fort. A gap opens in the blankets.", 4f, onNook)) };
+            Story("Password", r.root, B("", "The door drops flat. Behind it, the Shadow rises over the fort.", 3.4f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)) };
         r.director.objectiveMusic = new AudioClip[0]; // the room's own track plays throughout
 
         var reveal = Story("Reveal", r.root,
-            B("", "A figure sits with its back turned, holding their old storybook.", 3.6f, onNook),
+            B("", "The towers fall. At the heart of the fort, the Shadow shrinks down to her size... its back turned.", 3.8f, onTwo),
             B("", "It turns. It has Clara's face, and empty eyes.", 3.4f, onFigure),
             B("The Shadow", "You already know. You just made yourself forget.", 4f, onFigure),
-            B("", "Months ago, her research showed her a vision: Adam, grown, tearing down the world to build his own.", 5f, onFigure),
-            B("", "So she took him out of his own time to hide him. Every jump burned away a memory. Her guilt became the Shadow.", 5.4f, onFigure),
-            B("Adam", "(tiny) Mom, it's me! Every time you grow, you get darker. I took the cores to stop you!", 5f, onNook),
-            B("", "In the frozen courtyard, she chased him down. He held up his robot and called her name. At his size, it was only a squeak.", 5.4f, onNook),
-            B("Clara", "...I hurt you. I came all this way to save you, and I hurt you.", 4f, onClara),
-            B("", "The only way to undo it is to destroy the device. Time rewinds to that night. She will forget everything. Even the vision.", 5.6f, onClara),
+            B("", "Months ago, her research showed her a vision: Adam, grown, tearing down the world to build his own.", 5f, onTwo),
+            B("", "So she took him out of his own time to hide him. Every jump burned away a memory. Her guilt became the Shadow.", 5.4f, onClaraTalk),
+            B("Adam", "Mom, it's me! Every time you grow, you get darker. I took the cores to stop you!", 5f, onAdam),
+            B("", "In the frozen courtyard, she chased him down. He held up his robot and called her name. To her, it was only a squeak.", 5.4f, onAdam),
+            B("Clara", "...I hurt you. I came all this way to save you, and I hurt you.", 4f, onClaraTalk),
+            B("", "The only way to undo it is to destroy the device. Time rewinds to that night. She will forget everything. Even the vision.", 5.6f, onTwo),
             B("Clara", "(to the Shadow) He was never the danger. I was the one who stopped listening.", 5f, onFigure),
-            B("", "She holds up Adam's little robot. The Shadow stops... and slowly comes back to her, the way a shadow should.", 5f, onFigure),
+            B("", "She holds up Adam's little robot. The Shadow stops... and slowly comes back to her, the way a shadow should.", 5f, onTwo),
             B("", "She chooses it.", 2.8f, wide));
         reveal.fadeOutAtEnd = true;
+        reveal.beats[0].onBeat = new UnityEngine.Events.UnityEvent();
+        UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(reveal.beats[0].onBeat, stage.Stage);
         reveal.beats[1].onBeat = new UnityEngine.Events.UnityEvent();
-        if (figure) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(reveal.beats[1].onBeat, figure.SetActive, true);
+        UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(reveal.beats[1].onBeat, stage.TurnToClara);
         // Her lullaby begins as she chooses to rewind time, and carries on into the ending.
         var rewindMusic = Group("RewindLullaby", r.root).gameObject.AddComponent<EndingMusic>();
         rewindMusic.clip = Clip("Music_Ending_Lullaby"); rewindMusic.playOnStart = false; rewindMusic.volume = 0.55f;
@@ -1474,7 +1485,7 @@ public static class GameBuilder
         chooseBeat.onBeat = new UnityEngine.Events.UnityEvent();
         UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(chooseBeat.onBeat, rewindMusic.Play);
         reveal.beats[5].onBeat = new UnityEngine.Events.UnityEvent();
-        if (adam) UnityEditor.Events.UnityEventTools.AddBoolPersistentListener(reveal.beats[5].onBeat, adam.SetActive, true);
+        UnityEditor.Events.UnityEventTools.AddVoidPersistentListener(reveal.beats[5].onBeat, stage.ShowAdam);
         r.director.outro = reveal;
         r.director.autoAdvance = true;
         Connect(r, "", false);

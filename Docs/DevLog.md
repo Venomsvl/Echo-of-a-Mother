@@ -546,3 +546,12 @@ Five tracks from the team, in `Assets/_Game/Audio/Music`, imported as streamed V
   - The raptor pack takes turns: after any lunge, none may lunge for 4 s (`RaptorHunter.PackGap`).
   - Each raptor waits 1.6× longer between lunges while Clara is Big.
   - The stone keeps hold progress when you're knocked off (`SizeZone.keepProgress`; it drains at half speed), and shows a "Holding... Ns left" countdown. The stone zone is slightly bigger.
+
+## Step 37: Fort ending staged properly; the "go small" nook removed
+
+- **Removed** the reading-nook objective (shrink and crawl in). Room 4 is now: castle gate, then the Shadow. The reveal plays straight after the fight.
+- **`RevealStage`** (new) runs on the reveal's beats:
+  - **First beat:** Clara is forced to Normal size and placed facing the Shadow. The Shadow figure is scaled to exactly her height (measured 1.69 m each) and starts with its back turned. Both are snapped to the real floor (the fort's mattress sits above its base).
+  - **"It turns":** the Shadow turns to face her (direction check 1.00 both ways).
+  - **Adam speaks:** he appears beside them, at a normal child's size instead of 0.22 scale, on the floor and facing Clara. The old tiny Adam spawned under the mattress, which is why the camera couldn't see him.
+- **New reveal shots** built around the staging spots: both in profile, over Clara's shoulder, over the Shadow's shoulder, and on Adam. Lines that mentioned "tiny" Adam were reworded.
