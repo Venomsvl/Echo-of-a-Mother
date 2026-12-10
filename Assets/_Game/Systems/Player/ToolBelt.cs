@@ -17,12 +17,12 @@ public class ToolBelt : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)] static void ResetRun() => owned = Tool.None;
 
     public static bool Has(Tool t) => (owned & t) != 0;
-    public static void Own(Tool tools) => owned |= tools & ~Tool.Grapple;
+    // Tools were cut (players found aiming them frustrating): nothing is ever owned.
+    public static void Own(Tool tools) { }
     public static void ResetTools() { owned = Tool.None; if (I) I.current = Tool.None; }
     public static void Grant(Tool t)
     {
-        t &= ~Tool.Grapple;
-        if (t == Tool.None) return;
+        return; // tools were cut
         bool isNew = !Has(t);
         owned |= t;
         if (I) I.current = t;

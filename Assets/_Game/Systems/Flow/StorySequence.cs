@@ -94,6 +94,10 @@ public class StorySequence : MonoBehaviour
         // Something big (a boss) is seen from Clara's side, the way she sees it: that path is open.
         if (h > 2f && clara) { var tc = clara.position - b.center; tc.y = 0; if (tc.sqrMagnitude > 0.01f) fwd = tc.normalized; }
         camPos = Clear(look, fwd, Mathf.Max(0.8f, h * 2.6f), Mathf.Max(0.05f, h * 0.08f), new[] { 25f, -25f, 50f, -50f, 0f, 90f, -90f });
+        // Never from under the floor: keep the camera a little above whatever ground is beneath it.
+        if (Physics.Raycast(camPos + Vector3.up * 3f, Vector3.down, out var g, 6f, ViewMask, QueryTriggerInteraction.Ignore) && camPos.y < g.point.y + 0.6f)
+            camPos.y = g.point.y + 0.6f;
+        if (look.y < b.min.y + 0.2f) look.y = b.min.y + 0.2f;
     }
 
     /// <summary>Clara and who she's talking to, both in frame, seen from the side of the line between them.</summary>

@@ -427,3 +427,24 @@ For each room it:
 - **Room 2's reward** is now one of Adam's sneakers, a keepsake.
 - **Warden-7's shots** pass through lab clutter (they used to fizzle on struts and tables). Only the floor stops them, and they're a bit faster. Dodge or hide Small.
 - **Continue** is always on the title screen. It resumes the room you were last in, or starts at Home with no save. New Game clears the save.
+
+## Step 28: No tools at all, a real door, a dangerous jungle
+
+- **Stasis Beam removed** (players found aiming tools frustrating). Rewards are plain objects you pick up:
+  - Room 1: Warden-7's keycard, which unlocks the lab door.
+  - Room 2: Adam's sneaker.
+  - Room 3: his toy robot, which drops at Clara's feet.
+- **Room 1's way out is the lab's own door** (`door_3` on the east wall). It's red until you have the keycard, then its panels slide open and you walk out into the yard. No fade, no cutscene.
+- **The yard's laser fence** is timed: jump the low beam, crawl under the high one, time the two sweepers.
+- **Warden-7.**
+  - It crashes onto open floor in the middle of its arena (not into furniture), and the keycard drops within reach.
+  - The crash is filmed from a wide shot, and cutscene cameras never sit below the floor.
+  - The boss bar is shorter and starts full (sized by width; the old Image fill needed a sprite).
+- **Room 2 is harder.**
+  - Skullcrusher hurts Big Clara too, and follows her out of its clearing over uneven ground.
+  - It moves and charges faster.
+  - It walks forwards now (its model was turned 180° inside the steered parent).
+  - A raptor pack, from the PBR Velociraptor pack: one guards the plate and three join the fight. They crouch (the tell), lunge, bite, then circle facing where they move.
+- **Room 3** is back in the courtyard, renamed "The Stopped Courtyard". Adam starts well away from the hatch box and never hides near it.
+- **Energy cores removed.** The size device refills on its own.
+- **Falling out of the world** puts Clara back at the last checkpoint.

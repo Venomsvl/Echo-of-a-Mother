@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Collections;
 using UnityEngine;
 
@@ -41,6 +42,8 @@ public class Boss : Objective
     public Animator animator;          // optional: "Speed" float, "Attack"/"Roar"/"Hurt"/"Die" triggers
     public float contactRange = 1.4f;  // how close counts as a bite
     public bool chargeAttack;          // roar, then a straight charge Clara can sidestep
+    public float leash = 1f;           // how far past the arena it will follow her (x arenaRadius)
+    public bool snapToGround;          // walk on uneven ground (jungle) instead of a flat plane
     bool charging;
     Vector3 lastPos;
     [Header("Drone searchlight (Warden-7)")]
@@ -112,14 +115,16 @@ public class Boss : Objective
         for (float t = 0; t < 2.2f; t += Time.deltaTime)
         {
             float k = t / 2.2f;
-            body.position = start + Random.insideUnitSphere * 0.15f * (1 - k) + (kind == Kind.Drone ? Vector3.down * k * k * hoverHeight : Vector3.zero);
+            // The drone drops onto open floor in the middle of the arena (always within reach), resting on it, not sunk into it.
+            var crash = arenaCenter + Vector3.up * 0.8f;
+            body.position = (kind == Kind.Drone ? Vector3.Lerp(start, crash, k * k) : start) + Random.insideUnitSphere * 0.15f * (1 - k);
             if (animator && kind == Kind.Stalker) { yield return null; continue; } // its death animation plays
             body.Rotate(0, 200 * Time.deltaTime * k, 0);
             if (kind != Kind.Drone) body.localScale = baseScale * (1f - k * 0.9f);
             yield return null;
         }
         if (defeatEffect) Destroy(Instantiate(defeatEffect, body.position, Quaternion.identity), 6f);
-        DustPuff.Spawn(body.position, 4f);
+        DustPuff.Spawn(body.position, kind == Kind.Drone ? 1.5f : 4f);
         Game.I.ShowBoss(null);
         if (kind != Kind.Drone && !(animator && kind == Kind.Stalker)) body.gameObject.SetActive(false);
         Complete();
@@ -147,11 +152,11 @@ public class Boss : Objective
                     var step = to.normalized * moveSpeed * Time.deltaTime;
                     var next = body.position + step;
                     var fromCenter = next - arenaCenter; fromCenter.y = 0;
-                    if (fromCenter.magnitude < arenaRadius) body.position = next;
+                    if (fromCenter.magnitude < arenaRadius * leash) body.position = Snap(next);
                 }
                 Face(target);
                 bool bigPlayer = PlayerSize && PlayerSize.Size == global::PlayerSize.Big;
-                if (to.magnitude < contactRange && !bigPlayer) { if (animator) animator.SetTrigger("Attack"); Hit(to.normalized, 7f); }
+                if (to.magnitude < contactRange && (!bigPlayer || chargeAttack)) { if (animator) animator.SetTrigger("Attack"); Hit(to.normalized, 7f); }
                 break;
             case Kind.Giant:
                 Face(target);
@@ -195,6 +200,15 @@ public class Boss : Objective
         }
     }
 
+    Vector3 Snap(Vector3 p)
+    {
+        if (!snapToGround) return p;
+        int mask = ~LayerMask.GetMask("Player", "Tiny", "CameraIgnore", "Ignore Raycast");
+        foreach (var h in Physics.RaycastAll(p + Vector3.up * 4f, Vector3.down, 10f, mask, QueryTriggerInteraction.Ignore).OrderBy(h => h.distance))
+            if (!h.transform.IsChildOf(transform)) { p.y = h.point.y; break; }
+        return p;
+    }
+
     void Face(Vector3 target)
     {
         var d = target - body.position; d.y = 0;
@@ -217,13 +231,13 @@ public class Boss : Objective
             {
                 var next = body.position + dir * moveSpeed * 3.2f * Time.deltaTime;
                 var fc = next - arenaCenter; fc.y = 0;
-                if (fc.magnitude > arenaRadius) break;
-                body.position = next;
+                if (fc.magnitude > arenaRadius * leash) break;
+                body.position = Snap(next);
                 if (Player)
                 {
                     var d = Player.transform.position - body.position; d.y = 0;
-                    bool big = PlayerSize && PlayerSize.Size == global::PlayerSize.Big;
-                    if (d.magnitude < contactRange * 1.1f && !big) { Hit(dir, 10f); break; }
+                    // Being Big doesn't save you from a charging dinosaur.
+                    if (d.magnitude < contactRange * 1.1f) { Hit(dir, 10f); break; }
                 }
                 yield return null;
             }

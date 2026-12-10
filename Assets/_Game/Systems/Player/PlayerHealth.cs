@@ -78,6 +78,9 @@ public class PlayerHealth : MonoBehaviour
 
     void Update()
     {
+        // Fell out of the world (a gap in the scenery): back to the last checkpoint.
+        if (!down && transform.position.y < checkpoint.y - 30f) { pc.Teleport(checkpoint + Vector3.up * 0.1f, checkpointRot); GameHUD.Hint("Clara climbs back up.", 2f); }
+
         // Flicker while invulnerable.
         bool flicker = Invulnerable && !down && Mathf.Repeat(Time.time * 14f, 1f) < 0.5f;
         if (renderers != null) foreach (var r in renderers) if (r && !(r is ParticleSystemRenderer)) r.enabled = !flicker;

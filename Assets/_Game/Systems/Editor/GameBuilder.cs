@@ -494,7 +494,13 @@ public static class GameBuilder
         var root = Group("Reward_" + kind, r.root);
         root.position = dropFrom ? dropFrom.position : r.spawn;
         var p = root.position;
-        if (kind == "Stasis")
+        if (kind == "Keycard")
+        {
+            Prim(PrimitiveType.Cube, "Card", root, p, new Vector3(0.42f, 0.02f, 0.27f), Mat("Keycard_Body", new Color(0.9f, 0.92f, 0.95f), 0.7f, 0.2f), false, new Vector3(-60, 0, 0));
+            Prim(PrimitiveType.Cube, "Stripe", root, p + new Vector3(0, 0.05f, -0.03f), new Vector3(0.42f, 0.025f, 0.06f), Mat("Keycard_Stripe", Color.black, 0.9f, 0f, new Color(0.2f, 1f, 0.5f) * 4f), false, new Vector3(-60, 0, 0));
+            PointLight(root, p + Vector3.up * 0.5f, new Color(0.3f, 1f, 0.55f), 3f, 4f);
+        }
+        else if (kind == "Stasis")
         {
             var metal = Mat("Stasis_Metal", new Color(0.28f, 0.3f, 0.35f), 0.7f, 0.85f);
             Prim(PrimitiveType.Cylinder, "Barrel", root, p, new Vector3(0.22f, 0.32f, 0.22f), metal, false, new Vector3(90, 0, 0));
@@ -541,103 +547,48 @@ public static class GameBuilder
         var pick = root.gameObject.AddComponent<ToolPickup>();
         pick.dropFrom = dropFrom;
         pick.sound = Clip("Energy_Pickup");
-        pick.tool = kind == "Stasis" || kind == "Amber" ? Tool.Freeze : Tool.None;
-        pick.findHint = kind == "Stasis" ? "Warden-7's stasis emitter rolled out of the wreck, still glowing. Go and pick it up!"
+        pick.tool = Tool.None;
+        pick.findHint = kind == "Keycard" ? "Something fell out of Warden-7: its access keycard. Pick it up!"
+                      : kind == "Stasis" ? "Warden-7's stasis emitter rolled out of the wreck, still glowing. Go and pick it up!"
                       : kind == "Shoe" ? "Something small and blue lies where the beast fell. Go and pick it up."
                       : kind == "Glove" ? "Warden-7's tow cable glints in the wreck. Pick it up: it would make a perfect grapple!"
                       : kind == "Amber" ? "Something golden glows where the beast fell. Go and pick it up."
                       : "He dropped something. Go and pick it up.";
-        pick.pickupText = kind == "Shoe" ? "One of Adam's sneakers, the blue ones with the untied laces. He was HERE." : kind == "Robot" ? "Adam's toy robot, with the little red scarf he painted on it. She keeps it close." : "";
+        pick.pickupText = kind == "Keycard" ? "Warden-7's access keycard. Somewhere, the lab door unlocks with a heavy clunk." : kind == "Shoe" ? "One of Adam's sneakers, the blue ones with the untied laces. He was HERE." : kind == "Robot" ? "Adam's toy robot, with the little red scarf he painted on it. She keeps it close." : "";
         root.gameObject.SetActive(false);
         return pick;
     }
 
-    /// <summary>A sliding door on the lab's outer wall: finds a wall with open ground (the backdrop plane)
-    /// and room for a yard behind it, as close to <paramref name="near"/> as possible.</summary>
-    static AirlockDoor AddAirlock(Room r, List<Vector3> pts, Vector3 near, out Transform outside, out Vector3 outDir)
+    /// <summary>The lab's own door to the outside (door_3 in the Sci-Fi pack's outpost): locked until Clara
+    /// has Warden-7's keycard, then its panels slide away and she walks out.</summary>
+    static AirlockDoor AddLabDoor(Room r, out Transform outside, out Vector3 outDir)
     {
         Physics.SyncTransforms();
-        const QueryTriggerInteraction IG = QueryTriggerInteraction.Ignore;
-        bool OnPlane(Vector3 q, out Vector3 g)
+        var d3 = GameObject.Find("Map") ? GameObject.Find("Map").transform.Find("door_3") : null;
+        if (!d3) throw new Exception("Room 1: the lab's door_3 wasn't found");
+        bool Sky(Vector3 q) => !Physics.Raycast(q + Vector3.up * 0.5f, Vector3.up, 30f, ~0, QueryTriggerInteraction.Ignore);
+        var dir = d3.forward; dir.y = 0; dir.Normalize();
+        if (!Sky(d3.position + dir * 3f)) dir = -dir;
+        outDir = dir;
+        var root = Group("LabDoor", r.root);
+        root.position = new Vector3(d3.position.x, d3.position.y, d3.position.z); root.rotation = Quaternion.LookRotation(dir);
+        var door = root.gameObject.AddComponent<AirlockDoor>();
+        var ups = new List<Transform>(); var downs = new List<Transform>(); var off = new List<Collider>();
+        foreach (Transform k in d3.GetComponentsInChildren<Transform>())
         {
-            g = q;
-            if (!Physics.Raycast(q + Vector3.up * 2f, Vector3.down, out var h, 4f, ~0, IG) || h.collider.name != "Plane") return false;
-            g = h.point; return true;
+            if (k == d3) continue;
+            (k.name.Contains("top") ? ups : downs).Add(k);
         }
-        bool YardClear(Vector3 q, Vector3 f)
-        {
-            var right = Vector3.Cross(Vector3.up, f);
-            foreach (var s in new[] { -6.8f, -3.4f, 0f, 3.4f, 6.8f })
-                foreach (var y in new[] { 0.5f, 3f, 7f })
-                    if (Physics.Raycast(q + right * s + Vector3.up * y, f, 20f, ~0, IG)) return false;
-            return OnPlane(q + f * 18f, out _) && OnPlane(q + f * 10f + right * 6.5f, out _) && OnPlane(q + f * 10f - right * 6.5f, out _);
-        }
-        float best = float.MaxValue; Vector3 bDoor = Vector3.zero, bOut = Vector3.zero, bDir = r.Fwd, bFace = Vector3.zero; bool found = false;
-        foreach (var p in pts.OrderBy(q => (q - near).sqrMagnitude).Where((q, i) => i % 2 == 0).Take(120))
-            for (int k = 0; k < 16; k++)
-            {
-                var ray = Quaternion.Euler(0, k * 22.5f, 0) * Vector3.forward;
-                if (!Physics.Raycast(p + Vector3.up * 1.2f, ray, out var hit, 30f, ~0, IG) || hit.distance < 1.5f) continue;
-                var n = hit.normal; n.y = 0;
-                if (n.sqrMagnitude < 0.5f || Vector3.Angle(-ray, n) > 35f) continue;
-                var dir = -n.normalized;
-                for (float d = 0.3f; d < 4f; d += 0.3f)
-                {
-                    var probe = hit.point + dir * d;
-                    if (!OnPlane(probe, out var g) || !Headroom(g, 2.6f)) continue;
-                    var o = g + dir * 1.2f;
-                    if (!YardClear(o, dir)) break;
-                    float score = hit.distance + (p - near).magnitude * 0.6f + d * 2f;
-                    if (score < best)
-                    {
-                        best = score; found = true; bDir = dir; bOut = o;
-                        bDoor = new Vector3(hit.point.x, p.y, hit.point.z) - dir * 0.12f;
-                        bFace = Physics.Raycast(g + Vector3.up * 1.2f, -dir, out var back, d + 0.5f, ~0, IG) ? new Vector3(back.point.x, g.y, back.point.z) + dir * 0.12f : g;
-                    }
-                    break;
-                }
-            }
-        if (!found) { Debug.LogWarning("Airlock: no outer wall with room for a yard; using the spawn direction."); bDoor = Near(r, near + r.Fwd * 6f); bOut = bDoor + r.Fwd * 3f; bFace = bOut; }
-        outDir = bDir;
-
-        var dark = Mat("Airlock_Frame", new Color(0.16f, 0.17f, 0.2f), 0.6f, 0.8f);
-        var panel = Mat("Airlock_Panel", new Color(0.62f, 0.66f, 0.72f), 0.6f, 0.6f);
-        var stripe = Mat("Airlock_Stripe", new Color(1f, 0.75f, 0.2f), 0.5f, 0f, new Color(1f, 0.7f, 0.15f) * 1.2f);
-        Transform Frame(string name, Vector3 at, Vector3 facing)
-        {
-            var root = Group(name, r.root);
-            root.position = at; root.rotation = Quaternion.LookRotation(facing);
-            var e = root.eulerAngles;
-            Vector3 L(float x, float y, float z) => root.TransformPoint(new Vector3(x, y, z));
-            foreach (var x in new[] { -1.4f, 1.4f }) Prim(PrimitiveType.Cube, "Post", root, L(x, 1.5f, 0), new Vector3(0.3f, 3f, 0.4f), dark, true, e);
-            Prim(PrimitiveType.Cube, "Lintel", root, L(0, 3.05f, 0), new Vector3(3.1f, 0.3f, 0.4f), dark, true, e);
-            Prim(PrimitiveType.Cube, "Stripe", root, L(0, 2.85f, -0.21f), new Vector3(2.5f, 0.08f, 0.02f), stripe, false, e);
-            return root;
-        }
-        var inside = Frame("Airlock", bDoor, bDir);
-        var ie = inside.eulerAngles;
-        Transform Half(string n, float x)
-        {
-            var h = Group(n, inside); h.localPosition = new Vector3(x, 0, 0); h.localRotation = Quaternion.identity;
-            Prim(PrimitiveType.Cube, "Panel", h, inside.TransformPoint(new Vector3(x, 1.35f, 0)), new Vector3(1.25f, 2.7f, 0.14f), panel, true, ie);
-            Prim(PrimitiveType.Cube, "Band", h, inside.TransformPoint(new Vector3(x, 1.35f, -0.08f)), new Vector3(1.25f, 0.12f, 0.02f), stripe, false, ie);
-            return h;
-        }
-        var door = inside.gameObject.AddComponent<AirlockDoor>();
-        door.leftHalf = Half("Left", -0.63f); door.rightHalf = Half("Right", 0.63f);
-        door.lamp = Prim(PrimitiveType.Sphere, "Lamp", inside, inside.TransformPoint(new Vector3(0, 3.4f, -0.1f)), Vector3.one * 0.3f, Mat("Airlock_Lamp", Color.red, 0.9f, 0f, Color.red * 3f), false).GetComponent<Renderer>();
+        foreach (var c in d3.GetComponents<Collider>()) if (c is BoxCollider) off.Add(c);
+        foreach (var an in d3.GetComponentsInChildren<Animator>()) an.enabled = false; // it would snap the panels back
+        door.slideUp = ups.ToArray(); door.slideDown = downs.ToArray(); door.alsoDisable = off.ToArray();
+        door.lamp = Prim(PrimitiveType.Sphere, "Lamp", root, d3.position + Vector3.up * 4.4f - dir * 0.5f, Vector3.one * 0.35f, Mat("Airlock_Lamp", Color.red, 0.9f, 0f, Color.red * 3f), false).GetComponent<Renderer>();
         door.openSound = Clip("Portal_Whoosh") ?? Clip("Energy_Pickup");
-        PointLight(inside, inside.TransformPoint(new Vector3(0, 2.6f, -1.2f)), new Color(1f, 0.85f, 0.6f), 3f, 6f);
-        // The same door seen from outside, standing open.
-        var outer = Frame("AirlockOuter", bFace, -bDir);
-        Prim(PrimitiveType.Cube, "Dark", outer, outer.TransformPoint(new Vector3(0, 1.4f, 0.1f)), new Vector3(2.5f, 2.8f, 0.05f), Mat("Airlock_Dark", new Color(0.02f, 0.02f, 0.03f), 0f), false, outer.eulerAngles);
-        PointLight(outer, outer.TransformPoint(new Vector3(0, 2.6f, 1.2f)), new Color(1f, 0.85f, 0.6f), 2f, 5f);
-        outside = Group("AirlockOutside", r.root);
-        outside.position = bOut + Vector3.up * 0.1f; outside.rotation = Quaternion.LookRotation(bDir);
-        door.outside = outside;
+        PointLight(root, d3.position + Vector3.up * 3f - dir * 1.5f, new Color(1f, 0.85f, 0.6f), 3f, 7f);
+        outside = Group("LabDoorOutside", r.root);
+        outside.position = d3.position + dir * 1.5f; outside.rotation = Quaternion.LookRotation(dir);
         return door;
     }
-
     /// <summary>The yard outside the lab: walls, a fast laser fence in the only gap (freeze it), a heavy
     /// plate (grow on it) and the portal locked in a cage the plate opens.</summary>
     static (SizeZone fence, SizeZone plate, Vector3 portalAt) AddYard(Room r, Transform outside, Vector3 f)
@@ -669,7 +620,8 @@ public static class GameBuilder
         var gate = gateRoot.gameObject.AddComponent<LaserGate>();
         gate.halfWidth = 1.6f; gate.zap = Clip("laserSmall_000") ?? Clip("laserLarge_000");
         var beams = new List<LaserGate.Beam>();
-        float[] zs = { -0.9f, -0.45f, 0f, 0.45f, 0.9f }, sp = { 3.6f, 4.3f, 3.9f, 4.6f, 4.0f }, ph = { 0f, 1.3f, 2.6f, 3.9f, 5.2f };
+        // Jump the low one, time the sweepers, crawl under the fixed high one.
+        float[] zs = { -0.9f, -0.45f, 0f, 0.45f, 0.9f }, sp = { 0f, 1.7f, 0f, 2.1f, 1.5f }, ph = { 0f, 0f, 0f, 2.2f, 4.1f }, lo = { 0.3f, 0.25f, 1.0f, 0.25f, 0.25f }, hi = { 0.3f, 2.3f, 1.0f, 2.3f, 2.3f };
         for (int i = 0; i < zs.Length; i++)
         {
             var row = Group("Beam", gateRoot); row.localPosition = new Vector3(0, 0, zs[i]); row.localRotation = Quaternion.identity;
@@ -678,10 +630,9 @@ public static class GameBuilder
             lr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             foreach (var x in new[] { -1.75f, 1.75f })
                 Prim(PrimitiveType.Cube, "Emitter", gateRoot, gateRoot.TransformPoint(new Vector3(x, 1.4f, zs[i])), new Vector3(0.18f, 2.8f, 0.18f), post, true, e);
-            beams.Add(new LaserGate.Beam { line = lr, low = 0.08f, high = 2.6f, speed = sp[i], phase = ph[i], z = zs[i] });
+            beams.Add(new LaserGate.Beam { line = lr, low = lo[i], high = hi[i], speed = sp[i], phase = ph[i], z = zs[i] });
         }
         gate.beams = beams.ToArray();
-        gateRoot.gameObject.AddComponent<Freezable>();
         PointLight(gateRoot, W(0, Z0 - 1.5f, 2.2f), new Color(1f, 0.2f, 0.2f), 3f, 7f);
 
         var fence = AddZone(r, W(0, Z0 + 2.4f), "PastTheFence", SizeZone.Need.Any, new Vector3(2 * X - 0.6f, 5f, 2.6f));
@@ -1061,7 +1012,6 @@ public static class GameBuilder
         bc.hurtSound = Clip("explosionCrunch_000"); bc.defeatSound = Clip("lowFrequency_explosion_000");
         bc.defeatEffect = AssetDatabase.LoadAssetAtPath<GameObject>(Find("Explosion", "Assets/Hovl Studio", "Prefab") ?? "");
 
-        AddEnergyCores(r, 4);
         AddTinies(r, 5, Ahead(r, 8f));
         var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 180f + 20f);
         var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 6f, 12f, 5f, 15f);
@@ -1079,24 +1029,24 @@ public static class GameBuilder
         r.director.objectiveIntros = new[] { Story("VentIntro", r.root, B("Clara", "A maintenance vent. Too low to walk into... I'll have to crawl.", 3.2f, onVent)), bossIntro };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase") };
         r.director.outro = Story("Outro", r.root,
-            On(boss, "", "Warden-7 crashes to the floor. Its stasis emitter is still humming: Clara pulls it free.", 4.2f),
+            B("", "Warden-7 crashes to the floor. A keycard skids out of its shattered hull.", 4.2f, ShotAt(r, "Shot_Crash", arena, 9f, 4.8f, 200f)),
             B("", "For a second, something tiny in little overalls darts past... and is gone.", 3.8f, wide),
             B("Clara", "...Adam has overalls just like those.", 3.2f, onClara));
-        r.director.reward = AddReward(r, "Stasis", boss);
+        r.director.reward = AddReward(r, "Keycard", boss);
         r.director.rewardAfterObjective = 1; // the beam is earned here and needed outside straight away
 
         // With Warden-7 down, the airlock opens: outside is a fenced yard with the portal locked in a cage.
-        var door = AddAirlock(r, labPts.Count > 0 ? labPts : r.open, arena, out var outside, out var outDir);
+        var door = AddLabDoor(r, out var outside, out var outDir);
         var yard = AddYard(r, outside, outDir);
         bc.weakPoints = nodes;
         r.director.objectives = new Objective[] { vent, bc, door, yard.fence, yard.plate };
         r.director.objectiveHints = new[] {
             r.director.objectiveHints[0], r.director.objectiveHints[1],
-            "With Warden-7 down, the lab's airlock unlocked. Head outside through the green door.",
-            "A laser fence guards the yard, far too fast to run through. Face it and press {UseTool}: the Stasis Beam freezes it for 5 seconds. Then walk through.",
+            "The keycard unlocked the lab's outer door (green light). Walk out through it.",
+            "A laser fence guards the yard. Jump the low beam ({Jump}), crawl under the high one ({Crawl}) and time the two sweeping ones.",
             "The portal is locked in that cage. Out here there's room to grow: press {Grow} and stand on the heavy plate." };
         r.director.objectiveIntros = new[] { r.director.objectiveIntros[0], r.director.objectiveIntros[1], null,
-            Story("FenceIntro", r.root, B("Clara", "Fresh air... and another fence of lasers. Too fast to dodge. But they're moving parts, and this beam stops moving parts.", 4.6f, ShotAt(r, "Shot_Fence", yard.fence.transform.position, 6f, 2.2f, 200f))),
+            Story("FenceIntro", r.root, B("Clara", "Fresh air... and another fence of lasers. Jump, crawl, and time it. One step at a time, Clara.", 4.6f, ShotAt(r, "Shot_Fence", yard.fence.transform.position, 6f, 2.2f, 200f))),
             null };
         r.director.objectiveMusic = new[] { null, Clip("Music_Room3_Boss_Chase"), null, null, null };
         AddPortal(r, yard.portalAt);
@@ -1135,6 +1085,9 @@ public static class GameBuilder
         var rip = Group("Ripjaw", r.root);
         rip.position = arena;
         var dino = DinoKit.MakeDinosaur(rip, arena, r.yaw + 180f, out var dinoAnim, out var dinoName);
+        // The model faces along its parent: turn the parent (which the Boss script steers), not the model,
+        // or it walks backwards.
+        if (dino) { dino.transform.localRotation = Quaternion.identity; rip.rotation = Quaternion.Euler(0, r.yaw + 180f, 0); }
         if (!dino) {
         var hide = Mat("Raptor_Hide", new Color(0.28f, 0.36f, 0.22f), 0.35f);
         var belly = Mat("Raptor_Belly", new Color(0.75f, 0.68f, 0.5f), 0.3f);
@@ -1160,8 +1113,33 @@ public static class GameBuilder
             bc.attackSound = Clip("lowFrequency_explosion_000") ?? bc.attackSound;
         }
         var bossT = rip;
+        // Harder: it follows her out of the clearing over the uneven ground, moves and charges faster.
+        bc.arenaRadius = 11f; bc.leash = 2.2f; bc.snapToGround = true; bc.moveSpeed = 4.4f; bc.attackInterval = 2.5f;
 
-        AddEnergyCores(r, 4);
+        // A raptor pack: one stalks the pressure plate, three more join the fight. They lunge, bite and circle.
+        const string raptorPrefab = "Raptor_Animated_LODG_Green.prefab";
+        if (DinoKit.Candidates().Any(p => p.EndsWith(raptorPrefab)))
+        {
+            var proto = DinoKit.MakeDinosaur(r.root, platePos, 0, out var raptorAnim, out _, raptorPrefab, 1.5f, "Assets/_Game/Characters/Dino_Raptor.controller");
+            RaptorHunter Raptor(string name, Vector3 at, Objective wake)
+            {
+                var root = Group(name, r.root); root.position = at;
+                var look = r.spawn - at; look.y = 0;
+                root.rotation = Quaternion.LookRotation(look.sqrMagnitude > 0.01f ? look : r.Fwd);
+                var body = UnityEngine.Object.Instantiate(proto, root);
+                body.name = "Raptor"; body.transform.localPosition = Vector3.zero; body.transform.localRotation = Quaternion.identity;
+                var home = Group(name + "_Home", r.root); home.position = at;
+                var h = root.gameObject.AddComponent<RaptorHunter>();
+                h.animator = body.GetComponentInChildren<Animator>(); h.wakeOn = wake; h.stopOn = bc; h.home = home;
+                h.hiss = Clip("Size_Blocked_Bonk");
+                root.gameObject.AddComponent<Freezable>();
+                return h;
+            }
+            Raptor("Raptor_PlateGuard", Near(r, platePos + r.Right * 4f), plate);
+            for (int i = 0; i < 3; i++)
+                Raptor("Raptor_Pack" + (i + 1), Near(r, arena + Quaternion.Euler(0, 120f * i + 40f, 0) * r.Fwd * 8f), bc);
+            UnityEngine.Object.DestroyImmediate(proto);
+        }
         AddTinies(r, 6, Ahead(r, 6f));
         var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 5f, 10f, 4f, 30f);
         var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 200f);
@@ -1171,7 +1149,7 @@ public static class GameBuilder
             B("", "The portal spits her out into heat, green and noise.", 3.6f, wide),
             B("Clara", "A jungle. And those little people again... they keep running from me.", 4f, onClara));
         r.director.objectives = new Objective[] { plate, bc };
-        r.director.objectiveHints = new[] { "Logs block the path. Grow with {Grow} and stand on the stone pressure plate to drop them.", "It can't be hurt directly. When it roars, sidestep the charge! Grow and slam the 4 dead trees around it. It gets angrier with every one." };
+        r.director.objectiveHints = new[] { "Logs block the path. Grow with {Grow} and stand on the stone pressure plate to drop them. A raptor guards it: when it crouches, it's about to lunge. Sidestep!", "It can't be hurt directly, and being Big won't stop its charge. When it roars, sidestep! Topple the 4 dead trees around it (grow, then {Interact}). Its raptor pack hunts you too: when one crouches, sidestep the lunge." };
         r.director.objectiveIntros = new[] {
             Story("PlateIntro", r.root, B("Clara", "Logs block the way... and that stone plate looks heavy. Heavier than me. For now.", 3.8f, onPlate)),
             Story("RipIntro", r.root, On(bossT, "", "The ground shakes. Something huge steps out of the trees.", 3f), On(bossT, "Clara", "Stay calm, Clara. When it roars, it charges. Dodge it... and those dead trees could bring it down.", 4.2f)) };
@@ -1182,7 +1160,7 @@ public static class GameBuilder
             B("", "Every time she grows, the screen's edges stay a little darker.", 3.4f, wide));
         AddPortal(r, Near(r, arena + r.Fwd * 7f));
         Connect(r, "The Shadow slipped through another portal. Don't lose it!");
-        r.director.toolsAtStart = Tool.Freeze;
+        r.director.toolsAtStart = Tool.None;
         r.director.reward = AddReward(r, "Shoe", rip);
         return Done(r, "Room02");
     }
@@ -1201,8 +1179,8 @@ public static class GameBuilder
         EnsureLighting(new Color(0.75f, 0.72f, 0.7f), new Color(0.55f, 0.5f, 0.45f), new Color(0.25f, 0.22f, 0.2f));
         foreach (var l in UnityEngine.Object.FindObjectsByType<Light>()) if (l.type == LightType.Directional) { l.intensity = 1.7f; l.color = new Color(1f, 0.9f, 0.78f); l.transform.rotation = Quaternion.Euler(42f, -60f, 0f); l.shadows = LightShadows.Soft; }
         AddLookVolume("Room03", 0.7f, 0.6f, new Color(1f, 0.93f, 0.85f), 0.3f);
-        r.director.roomTitle = "Room 3: The Clocktower";
-        r.director.roomSubtitle = "1889. The hour the clocks stopped.";
+        r.director.roomTitle = "Room 3: The Stopped Courtyard";
+        r.director.roomSubtitle = "Nowhere and no when. Every clock froze at midnight.";
         r.director.music = Clip("Music_Room3_Clocktower_MusicBox");
         r.director.musicVolume = 0.5f;
 
@@ -1210,19 +1188,19 @@ public static class GameBuilder
         var holePos = Ahead(r, 6f, 2.5f);
         var wood = Mat("Clock_Wood", new Color(0.42f, 0.27f, 0.16f), 0.45f);
         var vent = AddVent(r, holePos, wood);
-        var thiefStart = Ahead(r, 9f, -2f);
+        // Well away from the hatch, so he never starts inside its box.
+        var thiefStart = r.open.Where(p => (p - holePos).magnitude > 5f && Headroom(p, 1.5f)).OrderBy(p => (p - (r.spawn + r.Fwd * 9f - r.Right * 2f)).sqrMagnitude).DefaultIfEmpty(Ahead(r, 9f, -2f)).First();
         // Hiding spots on the same ground as the thief, so he never runs somewhere Clara can't follow.
-        var groundPts = r.open.Where(p => Mathf.Abs(p.y - thiefStart.y) < 0.3f && (p - thiefStart).magnitude < 16f && (p - holePos).magnitude > 3f && Headroom(p, 1.2f)).ToList();
-        var spots = Spread(groundPts.Count >= 5 ? groundPts : r.open, 5, r.spawn, 5f);
+        var groundPts = r.open.Where(p => Mathf.Abs(p.y - thiefStart.y) < 0.3f && (p - thiefStart).magnitude < 16f && (p - holePos).magnitude > 4f && Headroom(p, 1.2f)).ToList();
+        var spots = Spread(groundPts.Count >= 5 ? groundPts : r.open.Where(p => (p - holePos).magnitude > 4f).ToList(), 5, r.spawn, 5f);
         var adam = AddCharacter(r, "AdamKid", thiefStart, r.yaw + 180f, 0.22f);
         var chase = Group("ThiefChase", r.root).gameObject.AddComponent<ThiefChase>();
         chase.thief = adam ? adam.transform : null;
         chase.hidingSpots = spots.Select((p, i) => { var t = Group("Hide" + i, r.root); t.position = p; return t; }).ToArray();
         chase.tagSound = Clip("Tiny_Pop"); chase.laughSound = Clip("Tiny_Chatter");
-        chase.runSpeed = 3.5f; chase.tagsNeeded = 4;
+        chase.runSpeed = 3.1f; chase.tagsNeeded = 4;
         if (adam) adam.AddComponent<Freezable>();
 
-        AddEnergyCores(r, 3);
         AddTinies(r, 4, Ahead(r, 5f));
         var wide = ShotAt(r, "Shot_Wide", r.spawn + r.Fwd * 4f, 10f, 4.5f, -25f);
         var onClara = ShotAt(r, "Shot_Clara", r.spawn, 2.2f, 1.55f, 160f);
@@ -1233,7 +1211,7 @@ public static class GameBuilder
             B("", "Bells that never ring. Gears that never turn. A courtyard frozen at midnight.", 4.2f, wide),
             B("Clara", "Two sets of footprints. A child's... and a pair that match my boots exactly.", 4.2f, onClara));
         r.director.objectives = new Objective[] { vent, chase };
-        r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Tag the little thief 4 times! He's too quick to catch, so freeze him with the Stasis Beam ({UseTool}) and grab him. He hides from Big you." };
+        r.director.objectiveHints = new[] { "The clock's release lever is behind that tiny hatch. Shrink with {Shrink}.", "Tag the little thief 4 times! Cut corners to catch him. He hides from Big you." };
         r.director.objectiveIntros = new[] {
             Story("HoleIntro", r.root, B("Clara", "The release lever is through that hatch.", 3f, onHole)),
             Story("ThiefIntro", r.root,
@@ -1247,8 +1225,9 @@ public static class GameBuilder
             B("", "In the polished brass, her reflection moves a beat late, and a little too big.", 4f, onClara));
         AddPortal(r, Near(r, r.spawn + r.Fwd * 16f));
         r.director.reward = AddReward(r, "Robot", adam ? adam.transform : null);
+        r.director.reward.dropNearPlayer = true; // at her feet, never inside a wall or a hatch
         Connect(r, "The Shadow is heading home... through the last portal.");
-        r.director.toolsAtStart = Tool.Freeze;
+        r.director.toolsAtStart = Tool.None;
         return Done(r, "Room03");
     }
 
@@ -1316,7 +1295,7 @@ public static class GameBuilder
             B("Clara", "Our fort. We built this for his sixth birthday.", 3.4f, onClara),
             B("", "Adam's drawings hang everywhere: \"me and mom\", \"our fort\", \"mom's lab\". The last shows a tall dark figure with Mom's hair.", 5f, onClara));
         r.director.objectives = new Objective[] { gateZone, bc, nook };
-        r.director.objectiveHints = new[] { "Go to the cardboard gate.", "Grow with {Grow} and knock down the 4 toy-block towers ({Interact} up close, or land on them). Jump its shockwaves, or freeze it with the Stasis Beam ({UseTool}).", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
+        r.director.objectiveHints = new[] { "Go to the cardboard gate.", "Grow with {Grow} and knock down the 4 toy-block towers ({Interact} up close, or land on them). Jump its shockwaves.", "A gap opened in the blankets. Shrink with {Shrink} and crawl into the reading nook." };
         r.director.objectiveIntros = new[] {
             null,
             Story("Password", r.root, B("", "\"Adam's castle. Password: robot.\"", 3f, onGate), B("Clara", "R... O... B... O... T.", 2.6f, onGate), B("", "The Shadow rises over the fort.", 3f, onShadow), B("Clara", "Give him BACK!", 2.4f, onClara)),
@@ -1330,7 +1309,7 @@ public static class GameBuilder
             B("", "Months ago, her research showed her a vision: Adam, grown, tearing down the world to build his own.", 5f, onFigure),
             B("", "So she took him out of his own time to hide him. Every jump burned away a memory. Her guilt became the Shadow.", 5.4f, onFigure),
             B("Adam", "(tiny) Mom, it's me! Every time you grow, you get darker. I took the cores to stop you!", 5f, onNook),
-            B("", "In the clocktower, she chased him down. He held up his robot and called her name. At his size, it was only a squeak.", 5.4f, onNook),
+            B("", "In the frozen courtyard, she chased him down. He held up his robot and called her name. At his size, it was only a squeak.", 5.4f, onNook),
             B("Clara", "...I hurt you. I came all this way to save you, and I hurt you.", 4f, onClara),
             B("", "The only way to undo it is to destroy the device. Time rewinds to that night. She will forget everything. Even the vision.", 5.6f, onClara),
             B("Clara", "(to the Shadow) He was never the danger. I was the one who stopped listening.", 5f, onFigure),
@@ -1343,7 +1322,7 @@ public static class GameBuilder
         r.director.outro = reveal;
         r.director.autoAdvance = true;
         Connect(r, "", false);
-        r.director.toolsAtStart = Tool.Freeze;
+        r.director.toolsAtStart = Tool.None;
         Save();
         return Done(r, "Room04");
     }

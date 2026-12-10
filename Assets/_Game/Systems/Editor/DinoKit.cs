@@ -48,13 +48,17 @@ public static class DinoKit
     }
 
     public static GameObject MakeDinosaur(Transform parent, Vector3 pos, float yaw, out Animator anim, out string displayName)
+        => MakeDinosaur(parent, pos, yaw, out anim, out displayName, "Pachycephalasaurus_Green.prefab", 3.6f, ControllerPath);
+
+    /// <param name="prefer">File name the prefab should end with (falls back to the best predator).</param>
+    public static GameObject MakeDinosaur(Transform parent, Vector3 pos, float yaw, out Animator anim, out string displayName, string prefer, float height, string controllerPath)
     {
         anim = null; displayName = null;
         var cands = Candidates();
         if (cands.Count == 0) return null;
-        // Prefer prefabs, then predators, then the biggest.
+        // Prefer the named prefab, then prefabs, then predators.
         // The Pachycephalosaurus is the boss: it has Roar, Charge, Headbutt, Hurt and Knocked-out clips.
-        string pick = cands.FirstOrDefault(p => p.EndsWith("Pachycephalasaurus_Green.prefab"))
+        string pick = cands.FirstOrDefault(p => p.EndsWith(prefer))
                    ?? cands.OrderByDescending(p => p.EndsWith(".prefab") ? 1 : 0)
                            .ThenByDescending(p => Predators.Any(k => System.IO.Path.GetFileName(p).ToLowerInvariant().Contains(k)) ? 1 : 0)
                            .First();
@@ -73,9 +77,8 @@ public static class DinoKit
         foreach (var c in g.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
         foreach (var mb in g.GetComponentsInChildren<MonoBehaviour>()) Object.DestroyImmediate(mb);
 
-        // Make it boss-sized: about 3.6 m tall.
         var b = Bounds(g);
-        if (b.size.y > 0.01f) g.transform.localScale *= 3.6f / b.size.y;
+        if (b.size.y > 0.01f) g.transform.localScale *= height / b.size.y;
         b = Bounds(g);
         g.transform.position += Vector3.up * (pos.y - b.min.y);
 
@@ -93,7 +96,7 @@ public static class DinoKit
         var clips = AssetDatabase.LoadAllAssetsAtPath(srcModel).OfType<AnimationClip>().Where(c => !c.name.StartsWith("__preview")).ToList();
         if (clips.Count == 0) clips = ClipsNear(pick);
         if (!anim.avatar) anim.avatar = AssetDatabase.LoadAllAssetsAtPath(srcModel).OfType<Avatar>().FirstOrDefault();
-        anim.runtimeAnimatorController = BuildController(clips, System.IO.Path.GetFileNameWithoutExtension(pick));
+        anim.runtimeAnimatorController = BuildController(clips, System.IO.Path.GetFileNameWithoutExtension(pick), controllerPath);
         Debug.Log("[DinoKit] model " + srcModel + " clips " + clips.Count);
 
         var raw = System.IO.Path.GetFileNameWithoutExtension(pick).Replace("_", " ").Replace("-", " ");
@@ -109,10 +112,10 @@ public static class DinoKit
         return b;
     }
 
-    static AnimatorController BuildController(List<AnimationClip> clips, string model)
+    static AnimatorController BuildController(List<AnimationClip> clips, string model, string path)
     {
-        AssetDatabase.DeleteAsset(ControllerPath);
-        var ctl = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
+        AssetDatabase.DeleteAsset(path);
+        var ctl = AnimatorController.CreateAnimatorControllerAtPath(path);
         ctl.AddParameter("Speed", AnimatorControllerParameterType.Float);
         foreach (var t in new[] { "Attack", "Roar", "Hurt", "Die" }) ctl.AddParameter(t, AnimatorControllerParameterType.Trigger);
         var sm = ctl.layers[0].stateMachine;
@@ -130,7 +133,7 @@ public static class DinoKit
             return null;
         }
         var idle = Find("idlea", "idle", "breath", "stand"); var walk = Find("walk"); var run = Find("run", "gallop", "sprint");
-        var attack = Find("headbutt", "attack", "bite", "atk"); var roar = Find("roar", "scream", "call"); var hurt = Find("hurthigh", "hit", "hurt", "damage", "pain"); var die = Find("knockedout", "die", "death", "dead");
+        var attack = Find("headbutt", "attack", "bite", "atk", "pounce", "leap", "jump"); var roar = Find("roar", "scream", "call"); var hurt = Find("hurthigh", "hit", "hurt", "damage", "pain"); var die = Find("knockedout", "die", "death", "dead");
         AnimatorState S(string name, AnimationClip clip, Vector3 at) { var s = sm.AddState(name, at); s.motion = clip ?? idle ?? walk; return s; }
         var sIdle = S("Idle", idle, new Vector3(250, 0)); sm.defaultState = sIdle;
         var sWalk = S("Walk", walk ?? run, new Vector3(250, 100));

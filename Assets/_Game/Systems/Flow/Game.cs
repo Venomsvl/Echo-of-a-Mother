@@ -14,7 +14,7 @@ public class Game : MonoBehaviour
     public static readonly string[] Flow = { "Title", "Home", "Room01", "Room02", "Room03", "Room04", "Ending" };
 
     /// <summary>Names shown to the player (Continue option, journey cards).</summary>
-    public static readonly string[] FlowNames = { "Title", "Home", "The Future Lab", "The Jungle", "The Clocktower", "The Pillow Fort", "Ending" };
+    public static readonly string[] FlowNames = { "Title", "Home", "The Future Lab", "The Jungle", "The Stopped Courtyard", "The Pillow Fort", "Ending" };
 
     public static Game I { get; private set; }
 
@@ -68,14 +68,13 @@ public class Game : MonoBehaviour
         cardSub.fontStyle = FontStyles.Italic;
 
         // Boss bar.
-        var boss = UIKit.Rect("BossBar", transform, 0.5f, 1f, new Vector2(0, -70), new Vector2(900, 70), new Vector2(0.5f, 1f));
+        // Short bar (520 wide). The fill is sized by width, not an Image fill (which needs a sprite and showed a part-empty bar).
+        var boss = UIKit.Rect("BossBar", transform, 0.5f, 1f, new Vector2(0, -70), new Vector2(520, 70), new Vector2(0.5f, 1f));
         bossGroup = boss.gameObject.AddComponent<CanvasGroup>();
         bossGroup.alpha = 0;
-        bossName = UIKit.Text(UIKit.Rect("Name", boss, 0.5f, 1f, Vector2.zero, new Vector2(900, 40), new Vector2(0.5f, 1f)), "", 30, TextAlignmentOptions.Center, Color.white, true);
-        UIKit.Image(UIKit.Rect("Back", boss, 0.5f, 0f, Vector2.zero, new Vector2(900, 18), new Vector2(0.5f, 0f)), new Color(0, 0, 0, 0.6f));
-        bossFill = UIKit.Image(UIKit.Rect("Fill", boss, 0.5f, 0f, new Vector2(0, 3), new Vector2(892, 12), new Vector2(0.5f, 0f)), new Color(1f, 0.35f, 0.45f));
-        bossFill.type = Image.Type.Filled;
-        bossFill.fillMethod = Image.FillMethod.Horizontal;
+        bossName = UIKit.Text(UIKit.Rect("Name", boss, 0.5f, 1f, Vector2.zero, new Vector2(520, 40), new Vector2(0.5f, 1f)), "", 28, TextAlignmentOptions.Center, Color.white, true);
+        UIKit.Image(UIKit.Rect("Back", boss, 0.5f, 0f, Vector2.zero, new Vector2(520, 16), new Vector2(0.5f, 0f)), new Color(0, 0, 0, 0.6f));
+        bossFill = UIKit.Image(UIKit.Rect("Fill", boss, 0f, 0f, new Vector2(4, 3), new Vector2(BossFillWidth, 10), new Vector2(0f, 0f)), new Color(1f, 0.35f, 0.45f));
 
         // Fader on top of everything.
         var f = UIKit.Stretch("Fader", transform);
@@ -120,7 +119,7 @@ public class Game : MonoBehaviour
         { "Home",   new[] { "It began on an ordinary night.", "The night she said \"five more minutes\"." } },
         { "Room01", new[] { "Clara steps through the tear after the Shadow.", "The trail leads forward in time. Year 2149." } },
         { "Room02", new[] { "The Shadow is always one step ahead. The portal drags her backwards.", "Sixty-six million years ago." } },
-        { "Room03", new[] { "Every jump costs her a memory she doesn't notice losing.", "London, 1889. Closer to him now." } },
+        { "Room03", new[] { "Every jump costs her a memory she doesn't notice losing.", "A courtyard outside of time. Closer to him now." } },
         { "Room04", new[] { "The last portal doesn't lead to a time at all.", "It leads to a memory." } },
         { "Ending", new[] { "She breaks the device. Time folds back on itself.", "To the night it all began." } },
     };
@@ -254,11 +253,13 @@ public class Game : MonoBehaviour
     }
 
     /// <summary>Shows the boss bar (name null hides it).</summary>
+    const float BossFillWidth = 512f;
     public void ShowBoss(string name, float health01 = 1f)
     {
         if (bossGroup == null) return;
         bossGroup.alpha = string.IsNullOrEmpty(name) ? 0f : 1f;
         if (!string.IsNullOrEmpty(name)) bossName.text = name;
-        bossFill.fillAmount = health01;
+        var rt = bossFill.rectTransform;
+        rt.sizeDelta = new Vector2(BossFillWidth * Mathf.Clamp01(health01), rt.sizeDelta.y);
     }
 }
