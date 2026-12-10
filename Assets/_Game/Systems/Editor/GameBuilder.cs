@@ -1090,20 +1090,44 @@ public static class GameBuilder
 
         // Longer: the raptor nest off to the left. Crawl through a hollow log into the nest (raptors wake),
         // then hold a sunken stone down for 6 seconds as Big Clara while the pack tries to drag you off it.
-        var logAt = Near(r, r.spawn + r.Fwd * 8f - r.Right * 15f);
-        var hollow = Group("HollowLog", r.root); hollow.position = logAt;
-        var tE = new Vector3(0, r.yaw, 0);
+        // Find a flat, clear patch for the log near where we want it (sloped ground or boulders inside
+        // would pinch the tunnel shut).
         const float logLen = 7f;
-        Prim(PrimitiveType.Cube, "LogWallL", hollow, logAt - r.Right * 0.85f + Vector3.up * 0.8f, new Vector3(0.4f, 2.2f, logLen), wood, true, tE);
-        Prim(PrimitiveType.Cube, "LogWallR", hollow, logAt + r.Right * 0.85f + Vector3.up * 0.8f, new Vector3(0.4f, 2.2f, logLen), wood, true, tE);
-        Prim(PrimitiveType.Cube, "LogRoof", hollow, logAt + Vector3.up * 1.35f, new Vector3(2.1f, 0.5f, logLen), wood, true, tE);
+        var terrain = UnityEngine.Object.FindObjectsByType<Terrain>(FindObjectsSortMode.None).FirstOrDefault();
+        float GroundAt(Vector3 p) => terrain ? terrain.SampleHeight(p) + terrain.GetPosition().y : Near(r, p).y;
+        var tRot = Quaternion.Euler(0, r.yaw, 0);
+        Vector3 want = r.spawn + r.Fwd * 8f - r.Right * 15f, logAt = want; float bestScore = float.MaxValue;
+        for (float dx = -10f; dx <= 10f; dx += 1f) for (float dz = -10f; dz <= 10f; dz += 1f)
+        {
+            var c = want + r.Right * dx + r.Fwd * dz;
+            float lo = float.MaxValue, hi = float.MinValue;
+            for (float d = -logLen / 2 - 0.5f; d <= logLen / 2 + 0.5f; d += 0.5f)
+                foreach (var s in new[] { -0.8f, 0f, 0.8f }) { float h = GroundAt(c + r.Fwd * d + r.Right * s); lo = Mathf.Min(lo, h); hi = Mathf.Max(hi, h); }
+            if (hi - lo > 0.3f) continue;
+            c.y = hi;
+            bool blocked = Physics.OverlapBox(c + Vector3.up * 1.1f, new Vector3(1.4f, 1f, logLen / 2 + 1f), tRot, ~0, QueryTriggerInteraction.Ignore)
+                .Any(x => !(x is TerrainCollider) && !x.transform.IsChildOf(r.root));
+            float score = (c - want).magnitude + (blocked ? 6f : 0f) + (hi - lo) * 10f;
+            if (score < bestScore) { bestScore = score; logAt = c; }
+        }
+        // Clear any scenery still poking into the tunnel.
+        foreach (var x in Physics.OverlapBox(logAt + Vector3.up * 0.9f, new Vector3(1.1f, 0.8f, logLen / 2 + 0.6f), tRot, ~0, QueryTriggerInteraction.Ignore))
+            if (!(x is TerrainCollider) && !x.transform.IsChildOf(r.root) && x.bounds.size.magnitude < 10f) UnityEngine.Object.DestroyImmediate(x.gameObject); // small rocks / props only
+        var hollow = Group("HollowLog", r.root); hollow.position = logAt; hollow.rotation = tRot;
+        var tE = new Vector3(0, r.yaw, 0);
+        // A level floor (bark), so the inside is flat whatever the ground does; short ramps at each end.
+        Prim(PrimitiveType.Cube, "LogFloor", hollow, logAt + Vector3.up * 0.04f, new Vector3(1.3f, 0.08f, logLen), wood, true, tE);
+        Prim(PrimitiveType.Cube, "LogWallL", hollow, logAt - r.Right * 0.85f + Vector3.up * 0.8f, new Vector3(0.4f, 1.8f, logLen), wood, true, tE);
+        Prim(PrimitiveType.Cube, "LogWallR", hollow, logAt + r.Right * 0.85f + Vector3.up * 0.8f, new Vector3(0.4f, 1.8f, logLen), wood, true, tE);
+        Prim(PrimitiveType.Cube, "LogRoof", hollow, logAt + Vector3.up * 1.45f, new Vector3(2.1f, 0.5f, logLen), wood, true, tE); // 1.2 m of headroom: crawl or Small only
         foreach (var e in new[] { -1f, 1f }) Prim(PrimitiveType.Cylinder, "LogRing", hollow, logAt + r.Fwd * (e * logLen / 2) + Vector3.up * 0.8f, new Vector3(2.4f, 0.15f, 2.4f), Mat("Jungle_LogEnd", new Color(0.55f, 0.4f, 0.25f), 0.2f), false, new Vector3(90, r.yaw, 0));
         var eggM = Mat("Raptor_Egg", new Color(0.85f, 0.82f, 0.7f), 0.5f, 0f, new Color(0.25f, 0.2f, 0.1f));
-        for (int i = 0; i < 3; i++) Prim(PrimitiveType.Sphere, "Egg", hollow, logAt + r.Fwd * (logLen / 2 - 0.9f) + r.Right * (i - 1) * 0.35f + Vector3.up * 0.2f, new Vector3(0.28f, 0.36f, 0.28f), eggM, false);
-        var nest = AddZone(r, logAt + r.Fwd * (logLen / 2 - 1.2f), "RaptorNest", SizeZone.Need.Small, new Vector3(1.4f, 1.2f, 1.6f));
+        for (int i = 0; i < 3; i++) Prim(PrimitiveType.Sphere, "Egg", hollow, logAt + r.Fwd * (logLen / 2 - 0.9f) + r.Right * (i - 1) * 0.35f + Vector3.up * 0.26f, new Vector3(0.28f, 0.36f, 0.28f), eggM, false);
+        // The nest counts anywhere in the back half of the log, at Small size or crawling.
+        var nest = AddZone(r, logAt + r.Fwd * (logLen / 4), "RaptorNest", SizeZone.Need.Small, new Vector3(1.3f, 1.4f, logLen / 2));
         nest.crawlCounts = true;
-        nest.transform.rotation = Quaternion.Euler(0, r.yaw, 0);
-        var holdPos = Near(r, r.spawn + r.Fwd * 20f - r.Right * 18f);
+        nest.transform.position = logAt + r.Fwd * (logLen / 4);
+        nest.transform.rotation = tRot;        var holdPos = Near(r, r.spawn + r.Fwd * 20f - r.Right * 18f);
         Prim(PrimitiveType.Cylinder, "SunkenStone", r.root, holdPos + Vector3.up * 0.06f, new Vector3(3f, 0.12f, 3f), Mat("Plate_Glow", new Color(0.4f, 0.38f, 0.33f), 0.2f, 0f, new Color(1f, 0.6f, 0.2f) * 0.6f));
         var hold = AddZone(r, holdPos, "SunkenStone", SizeZone.Need.Big, new Vector3(3.2f, 4f, 3.2f), 6f);
         PointLight(r.root, holdPos + Vector3.up * 1.5f, new Color(1f, 0.6f, 0.2f), 1.5f, 5f);

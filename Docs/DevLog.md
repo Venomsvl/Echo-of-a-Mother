@@ -470,3 +470,14 @@ For each room it:
   - In the reveal, the robot brings the Shadow back to Clara.
 - **Fort camera.** Clutter is on the CameraIgnore layer, and cutscene shots are pulled wider.
 - **Credits:** "Story, design & direction: Lana and Siraj".
+
+## Step 30: Jungle solvable again; pylons only fall to the overload
+
+- **Hollow log fixed.**
+  - The problem: it had landed on a slope with two scenery boulders inside its far end, leaving about 30 cm of headroom, so the nest couldn't be reached.
+  - The builder now searches nearby for flat ground (under 0.3 m of height difference along the log), avoids obstacles, and clears any small rock still poking in.
+  - It lays a level bark floor (1.1 m of headroom), and the nest counts anywhere in the back half of the log.
+  - Play-tested: crawl in shrunk → nest done → hold the stone Big for 6 s → done → Skullcrusher begins.
+- **Room 1 pylons.**
+  - Overload-only nodes (`holdToSmash > 0`) now ignore landings. Before, any hop at any size broke every pylon in range.
+  - Only the nearest unbroken pylon responds to a hold, so one hold never breaks two.

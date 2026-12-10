@@ -26,6 +26,18 @@ public class SmashNode : Objective
     bool subscribed;
     float hintCooldown;
 
+    static readonly System.Collections.Generic.List<SmashNode> all = new System.Collections.Generic.List<SmashNode>();
+    void OnEnable() { all.Add(this); }
+    void OnDisable() { all.Remove(this); }
+
+    /// <summary>Only the closest unbroken overload node responds, so one hold never breaks two.</summary>
+    bool IsNearestHoldNode(float myDist)
+    {
+        foreach (var n in all)
+            if (n != this && n && !n.Done && n.holdToSmash > 0f && Vector3.Distance(Player.transform.position, n.transform.position) < myDist) return false;
+        return true;
+    }
+
     void Start() { home = transform.position; }
 
     void Update()
@@ -36,7 +48,7 @@ public class SmashNode : Objective
         {
             float d = Vector3.Distance(Player.transform.position, transform.position);
             float reach = radius * (PlayerSize ? Mathf.Max(1f, PlayerSize.CurrentScale * 0.6f) : 1f);
-            if (d < reach && !Player.InputLocked)
+            if (d < reach && !Player.InputLocked && (holdToSmash <= 0f || IsNearestHoldNode(d)))
             {
                 bool isBig = PlayerSize && PlayerSize.Size == global::PlayerSize.Big;
                 hintCooldown -= Time.deltaTime;
@@ -90,6 +102,7 @@ public class SmashNode : Objective
     void OnLanded(float fallSpeed)
     {
         if (Done || !Player) return;
+        if (holdToSmash > 0f) return; // overload-only nodes (Room 1 pylons): jumping on them does nothing
         if (fallSpeed < minFallSpeed) return;
         if (bigOnly && !(PlayerSize && PlayerSize.Size == global::PlayerSize.Big)) return;
         var p = Player.transform.position; p.y = 0;
