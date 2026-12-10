@@ -137,6 +137,9 @@ public class Game : MonoBehaviour
         HideSubtitle();
         ShowBoss(null);
         string from = SceneManager.GetActiveScene().name;
+        // Leaving a room cuts its music at once (the new room fades its own in). The lullaby is the
+        // exception: it began at the time rewind and carries on into the Ending.
+        if (scene != "Ending") StopMusicNow();
         bool travelling = from != scene && Journey.ContainsKey(scene) && scene != "Title";
         ArrivedByPortal = travelling && from != "Title" && scene != "Ending";
 
@@ -194,15 +197,27 @@ public class Game : MonoBehaviour
     public void FadeTo(float alpha, float seconds) => StartCoroutine(Fade(alpha, seconds));
 
     // ------------------------------------------------------------ music
-    public void PlayMusic(AudioClip clip, float volume = 0.55f, float fade = 2f)
+    /// <summary>Silence both music sources immediately (no fade).</summary>
+    public void StopMusicNow()
+    {
+        StopCoroutine(nameof(Crossfade));
+        foreach (var m in new[] { musicA, musicB }) { if (!m) continue; m.Stop(); m.volume = 0f; m.clip = null; }
+        fading = null;
+    }
+
+    Coroutine fading;
+
+    public void PlayMusic(AudioClip clip, float volume = 0.55f, float fade = 2f, bool loop = true)
     {
         var current = aIsActive ? musicA : musicB;
         if (clip != null && current.clip == clip && current.isPlaying) return;
         var next = aIsActive ? musicB : musicA;
         aIsActive = !aIsActive;
         next.clip = clip;
+        next.loop = loop; // false: play it through once, then silence
         if (clip) next.Play();
-        StartCoroutine(Crossfade(current, next, volume, fade));
+        if (fading != null) StopCoroutine(fading);
+        fading = StartCoroutine(Crossfade(current, next, volume, fade));
     }
 
     IEnumerator Crossfade(AudioSource from, AudioSource to, float volume, float seconds)

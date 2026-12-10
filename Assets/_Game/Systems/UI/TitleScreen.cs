@@ -9,6 +9,8 @@ using UnityEngine;
 public class TitleScreen : MonoBehaviour
 {
     public AudioClip music;
+    [Range(0, 1)] public float musicVolume = 0.22f; // kept low under the menu
+    public bool loopMusic = true;                    // the main theme loops quietly under the menu (title screen only)
     public AudioClip moveSound, submitSound;
     public Transform cameraPivot;      // the camera orbits this point
     public float orbitSpeed = 3f;
@@ -24,7 +26,7 @@ public class TitleScreen : MonoBehaviour
     void Start()
     {
         cam = Camera.main;
-        Game.I.PlayMusic(music, 0.6f);
+        Game.I.PlayMusic(music, musicVolume, 4f, loopMusic);
         if (claraPreview) claraPreview.gameObject.SetActive(false);
 
         var root = new GameObject("TitleUI");

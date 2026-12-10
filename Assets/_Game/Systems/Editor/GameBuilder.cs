@@ -949,7 +949,7 @@ public static class GameBuilder
         var shot = Shot("CustomizeShot", null, center + new Vector3(-0.9f, 1.3f, 2.4f), center + new Vector3(-0.6f, 1.0f, 0));
         PointLight(preview.transform, center + new Vector3(0.6f, 2f, 1.5f), new Color(1f, 0.9f, 0.8f), 3f, 6f);
         var ts = new GameObject("TitleScreen").AddComponent<TitleScreen>();
-        ts.music = Clip("Music_Title_Piano");
+        ts.music = Clip("Music_Title_Main") ?? Clip("Music_Title_Piano"); ts.musicVolume = 0.22f; ts.loopMusic = true;
         ts.cameraPivot = pivot;
         ts.customizeShot = shot;
         ts.claraPreview = preview.transform;

@@ -55,8 +55,8 @@ public class RoomDirector : MonoBehaviour
 
     IEnumerator Start()
     {
+        if (music) Game.I.PlayMusic(music, musicVolume, 6f); // starts right away, rises gently
         yield return null;
-        if (music) Game.I.PlayMusic(music, musicVolume);
         if (exit) exit.gameObject.SetActive(false);
         SizeDevice.Equipped = deviceAtStart;
         PlayerController.AutoCrawl = autoCrawl;

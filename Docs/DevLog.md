@@ -512,3 +512,12 @@ Five tracks from the team, in `Assets/_Game/Audio/Music`, imported as streamed V
 | Lullaby | The time rewind: it starts on "She chooses it." (a new `EndingMusic.Play` cue on the reveal's last beat) and carries on into the Ending scene without restarting |
 
 `EndingMusic` can now start on cue as well as on Start. Tested: the fort track plays → the cue swaps to the lullaby → after loading the Ending it is the same playthrough (7.5 s → 30.3 s), not a restart.
+
+## Step 34: Main theme on the title; music cuts between rooms
+
+- **Main music** (`Music_Title_Main`) plays only on the title screen. It loops quietly (volume 0.22) and isn't used anywhere else in the game.
+- **Room music starts at once and fades in.**
+  - `RoomDirector` starts its track on the first frame, fading in over 6 s (measured 0.14 → 0.39 → 0.45).
+  - Leaving a scene calls `Game.StopMusicNow()` at the start of `LoadRoutine`, so the old music cuts immediately instead of crossfading.
+  - Loading the Ending is the exception: the lullaby from the time rewind carries on.
+- `Game.PlayMusic` gained a `loop` flag. Interrupted crossfades are stopped cleanly.
