@@ -63,6 +63,7 @@ public class SmashNode : Objective
                     if (Time.time - Boss.LastSpottedTime < 0.15f)
                     {
                         if (holdProgress > 0f) GameHUD.Hint("Spotted! The overload was interrupted.", 1.5f);
+                        else if (GameInput.Interact.WasPressedThisFrame() || (hintCooldown <= 0f && GameInput.Interact.IsPressed())) { GameHUD.Hint(RoomDirector.Format("You're in the searchlight, it won't let you overload! Shrink ({Shrink}) to make it lose you, then grow back and hold {Interact}."), 3f); hintCooldown = 3f; }
                         holdProgress = 0f;
                     }
                     else if (GameInput.Interact.IsPressed())

@@ -59,6 +59,10 @@ public class Boss : Objective
     public static float LastSpottedTime = -10f;
 
     float attackTimer, angle, stun;
+    public float lostGrace = 3.5f;      // drone: seconds the searchlight keeps searching after Clara grows back
+    float lostTimer, searchRetarget;
+    Vector3 searchGoal;
+    bool toldLost;
     Vector3 velocity;
     AudioSource voice;
 
@@ -203,13 +207,35 @@ public class Boss : Objective
             var floorY = arenaCenter.y + 0.04f;
             var pp = Player.transform.position;
             if (!spotInit) { spot = new Vector3(body.position.x, floorY, body.position.z); spotInit = true; }
-            var goal = new Vector3(pp.x, floorY, pp.z);
-            spot = Vector3.MoveTowards(spot, goal, spotSpeed * (stun > 0 ? 0.3f : 1f) * Time.deltaTime);
             bool small = PlayerSize && PlayerSize.Size == global::PlayerSize.Small;
+            // Shrinking makes the light lose her: it sweeps the room at random, and keeps searching for a few
+            // seconds after she grows back. That's the window to overload a pylon.
+            if (small) { if (lostTimer <= 0f) searchRetarget = 0f; lostTimer = lostGrace; }
+            else if (lostTimer > 0f) { lostTimer -= Time.deltaTime; if (!toldLost) { toldLost = true; GameHUD.Hint("The searchlight lost you! Quick, overload a pylon before it finds you.", 2.5f); } }
+            if (lostTimer <= 0f) toldLost = false;
+            Vector3 goal;
+            if (lostTimer > 0f)
+            {
+                searchRetarget -= Time.deltaTime;
+                if (searchRetarget <= 0f || (spot - searchGoal).magnitude < 0.3f)
+                {
+                    searchRetarget = 1.6f;
+                    for (int tries = 0; tries < 6; tries++)
+                    {
+                        var rnd = Random.insideUnitCircle * arenaRadius * 0.85f;
+                        searchGoal = new Vector3(arenaCenter.x + rnd.x, floorY, arenaCenter.z + rnd.y);
+                        var away = searchGoal - pp; away.y = 0;
+                        if (away.magnitude > spotRadius * 2.5f) break; // search somewhere she isn't
+                    }
+                }
+                goal = searchGoal;
+            }
+            else goal = new Vector3(pp.x, floorY, pp.z);
+            spot = Vector3.MoveTowards(spot, goal, spotSpeed * (stun > 0 ? 0.3f : 1f) * Time.deltaTime);
             var fl = pp - spot; fl.y = 0;
             bool wasSpotted = spotted;
             spotted = !small && fl.magnitude < spotRadius;
-            if (spotted) LastSpottedTime = Time.time;
+            if (spotted) { LastSpottedTime = Time.time; lostTimer = 0f; }
             hidden = small && !spotted;
             if (spotted && !wasSpotted) { GameHUD.Hint("SPOTTED! Get out of the light, or shrink to hide!", 1.6f); if (attackTimer > 0.9f) attackTimer = 0.9f; }
             var col = spotted ? new Color(1f, 0.2f, 0.25f) : new Color(1f, 0.95f, 0.8f);

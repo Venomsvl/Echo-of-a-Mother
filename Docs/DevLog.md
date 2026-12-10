@@ -481,3 +481,10 @@ For each room it:
 - **Room 1 pylons.**
   - Overload-only nodes (`holdToSmash > 0`) now ignore landings. Before, any hop at any size broke every pylon in range.
   - Only the nearest unbroken pylon responds to a hold, so one hold never breaks two.
+
+## Step 31: Continue saves again; pylons are winnable
+
+- **Continue never updated.** In `Game.LoadRoutine`, the save line had ended up inside a `//` comment, so the room index was never written. Worse, the comment made the `if` swallow the next line. Fixed, and verified that loading Room 1 saves progress 2.
+- **Pylons and F.** Warden-7's searchlight chased Clara at 3.4 m/s and sat on her the whole time (8/8 samples), and being spotted silently resets the overload. So F seemed to do nothing. Until now this was hidden by the jump exploit removed in Step 30.
+  - Shrinking now makes the light *lose* her: it sweeps random spots away from her, and keeps searching for 3.5 s after she grows back. Measured: about 4 s free, enough for the 2 s overload.
+  - Pressing F while in the light now explains what to do.
