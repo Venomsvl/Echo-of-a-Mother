@@ -45,7 +45,7 @@ public class TitleScreen : MonoBehaviour
         mainMenu.moveSound = moveSound; mainMenu.submitSound = submitSound;
         if (Game.SavedProgress >= 2)
             mainMenu.Add("Continue  <size=60%><alpha=#99>" + Game.FlowNames[Game.SavedProgress] + "</size>", () => StartCoroutine(StartGame(Game.SavedProgress)));
-        mainMenu.Add("New Game", () => StartCoroutine(StartGame(1)));
+        mainMenu.Add("New Game", () => { PlayerPrefs.SetInt("ShrinkGrow.Progress", 0); PlayerPrefs.Save(); StartCoroutine(StartGame(1)); });
         mainMenu.Add("Customize Clara", () => SetCustomize(true));
         mainMenu.Add("Quit", Quit);
         mainMenu.Build();

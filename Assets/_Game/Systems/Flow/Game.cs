@@ -174,7 +174,7 @@ public class Game : MonoBehaviour
             journeyGroup.alpha = 0f;
         }
         int index = System.Array.IndexOf(Flow, scene);
-        if (index >= 1 && index < Flow.Length - 1 && index > SavedProgress) { PlayerPrefs.SetInt("ShrinkGrow.Progress", index); PlayerPrefs.Save(); }
+        if (index >= 1 && index < Flow.Length - 1) // the room you are in now, not the furthest ever { PlayerPrefs.SetInt("ShrinkGrow.Progress", index); PlayerPrefs.Save(); }
         if (scene == "Ending") { PlayerPrefs.SetInt("ShrinkGrow.Progress", 0); PlayerPrefs.Save(); }
         loading = false;
         yield return Fade(0f, 1.2f);
