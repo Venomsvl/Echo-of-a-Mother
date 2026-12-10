@@ -555,3 +555,9 @@ Five tracks from the team, in `Assets/_Game/Audio/Music`, imported as streamed V
   - **"It turns":** the Shadow turns to face her (direction check 1.00 both ways).
   - **Adam speaks:** he appears beside them, at a normal child's size instead of 0.22 scale, on the floor and facing Clara. The old tiny Adam spawned under the mattress, which is why the camera couldn't see him.
 - **New reveal shots** built around the staging spots: both in profile, over Clara's shoulder, over the Shadow's shoulder, and on Adam. Lines that mentioned "tiny" Adam were reworded.
+
+## Step 38: Asset credits and AI disclosure in the end credits
+
+- After THE END, the roll now shows "Done by: Lana and Siraj", then **External assets** (only the packs the 7 scenes actually depend on, checked with `AssetDatabase.GetDependencies`), then **How AI was used**, then "Thank you for playing."
+- The roll measures its own text height, so it always scrolls fully off the top before returning to the title. Speed is 110 (hold Jump to go faster).
+- Removed the old unused `text` field from `Credits`.
