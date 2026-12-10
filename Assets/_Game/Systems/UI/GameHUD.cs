@@ -74,7 +74,7 @@ public class GameHUD : MonoBehaviour
         sizeLabel = Text("Size", panel, new Vector2(0, 0.5f), new Vector2(260, 14), new Vector2(150, 40), 30, TextAlignmentOptions.Left);
         promptLabel = Text("Prompt", panel, new Vector2(0, 0.5f), new Vector2(260, -22), new Vector2(420, 30), 20, TextAlignmentOptions.Left);
         promptLabel.color = new Color(1f, 1f, 1f, 0.7f);
-        toolLabel = Text("Tool", panel, new Vector2(0, 0.5f), new Vector2(24, -72), new Vector2(560, 30), 21, TextAlignmentOptions.Left);
+        toolLabel = Text("Tool", panel, new Vector2(0, 0.5f), new Vector2(420, 14), new Vector2(560, 40), 24, TextAlignmentOptions.Left); // beside the size readout, never below the screen edge
 
         // Hint line, bottom centre.
         var hint = Rect("Hint", transform, new Vector2(0.5f, 0), new Vector2(-450, 265), new Vector2(900, 60));

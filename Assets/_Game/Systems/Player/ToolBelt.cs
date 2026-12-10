@@ -126,9 +126,12 @@ public class ToolBelt : MonoBehaviour
             float d = Vector3.Distance(transform.position, p);
             if (d > range || d < 1.2f) continue;
             if (current == Tool.Freeze && ((Freezable)c).Frozen) continue;
-            var v = p - cam.transform.position;
-            float ang = Vector3.Angle(cam.transform.forward, v);
-            if (ang > 26f) continue;
+            // Aim by facing: only the left/right angle counts (the camera can't tilt far enough to centre
+            // a hook high above her), and anything close enough is fair game whichever way she faces.
+            var v = p - cam.transform.position; v.y = 0;
+            var cf = cam.transform.forward; cf.y = 0;
+            float ang = v.sqrMagnitude < 0.01f ? 0f : Vector3.Angle(cf, v);
+            if (ang > 40f && d > 8f) continue;
             // Line of sight from Clara's hand (anything hit must belong to the target itself).
             var from = Hand; var dir = p - from;
             if (Physics.Raycast(from, dir.normalized, out var hit, dir.magnitude - 0.4f, mask, QueryTriggerInteraction.Ignore) && !hit.transform.IsChildOf(c.transform)) continue;
