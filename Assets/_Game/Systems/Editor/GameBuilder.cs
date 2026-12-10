@@ -1115,19 +1115,32 @@ public static class GameBuilder
             if (!(x is TerrainCollider) && !x.transform.IsChildOf(r.root) && x.bounds.size.magnitude < 10f) UnityEngine.Object.DestroyImmediate(x.gameObject); // small rocks / props only
         var hollow = Group("HollowLog", r.root); hollow.position = logAt; hollow.rotation = tRot;
         var tE = new Vector3(0, r.yaw, 0);
-        // A level floor (bark), so the inside is flat whatever the ground does; short ramps at each end.
-        Prim(PrimitiveType.Cube, "LogFloor", hollow, logAt + Vector3.up * 0.04f, new Vector3(1.3f, 0.08f, logLen), wood, true, tE);
+        // No floor: she walks in straight off the ground (the spot is already flat to within 0.3 m).
         Prim(PrimitiveType.Cube, "LogWallL", hollow, logAt - r.Right * 0.85f + Vector3.up * 0.8f, new Vector3(0.4f, 1.8f, logLen), wood, true, tE);
         Prim(PrimitiveType.Cube, "LogWallR", hollow, logAt + r.Right * 0.85f + Vector3.up * 0.8f, new Vector3(0.4f, 1.8f, logLen), wood, true, tE);
         Prim(PrimitiveType.Cube, "LogRoof", hollow, logAt + Vector3.up * 1.45f, new Vector3(2.1f, 0.5f, logLen), wood, true, tE); // 1.2 m of headroom: crawl or Small only
-        foreach (var e in new[] { -1f, 1f }) Prim(PrimitiveType.Cylinder, "LogRing", hollow, logAt + r.Fwd * (e * logLen / 2) + Vector3.up * 0.8f, new Vector3(2.4f, 0.15f, 2.4f), Mat("Jungle_LogEnd", new Color(0.55f, 0.4f, 0.25f), 0.2f), false, new Vector3(90, r.yaw, 0));
+        // Pale cut-wood frames round both openings (open in the middle) and a warm light inside,
+        // so the way in is obvious from a distance.
+        var cut = Mat("Jungle_LogEnd", new Color(0.55f, 0.4f, 0.25f), 0.2f, 0f, new Color(0.55f, 0.4f, 0.25f) * 0.35f);
+        foreach (var e in new[] { -1f, 1f })
+        {
+            var end = logAt + r.Fwd * (e * (logLen / 2 + 0.03f));
+            Prim(PrimitiveType.Cube, "LogEndTop", hollow, end + Vector3.up * 1.45f, new Vector3(2.2f, 0.55f, 0.08f), cut, false, tE);
+            Prim(PrimitiveType.Cube, "LogEndL", hollow, end - r.Right * 0.85f + Vector3.up * 0.7f, new Vector3(0.45f, 1.5f, 0.08f), cut, false, tE);
+            Prim(PrimitiveType.Cube, "LogEndR", hollow, end + r.Right * 0.85f + Vector3.up * 0.7f, new Vector3(0.45f, 1.5f, 0.08f), cut, false, tE);
+            PointLight(hollow, end - r.Fwd * e * 0.8f + Vector3.up * 0.6f, new Color(1f, 0.75f, 0.4f), 1.2f, 3f);
+        }
         var eggM = Mat("Raptor_Egg", new Color(0.85f, 0.82f, 0.7f), 0.5f, 0f, new Color(0.25f, 0.2f, 0.1f));
         for (int i = 0; i < 3; i++) Prim(PrimitiveType.Sphere, "Egg", hollow, logAt + r.Fwd * (logLen / 2 - 0.9f) + r.Right * (i - 1) * 0.35f + Vector3.up * 0.26f, new Vector3(0.28f, 0.36f, 0.28f), eggM, false);
         // The nest counts anywhere in the back half of the log, at Small size or crawling.
         var nest = AddZone(r, logAt + r.Fwd * (logLen / 4), "RaptorNest", SizeZone.Need.Small, new Vector3(1.3f, 1.4f, logLen / 2));
+        nest.transform.position = logAt + r.Fwd * (logLen / 4) + Vector3.down * 0.35f; // ground inside may sit a little below the high point
         nest.crawlCounts = true;
-        nest.transform.position = logAt + r.Fwd * (logLen / 4);
-        nest.transform.rotation = tRot;        var holdPos = Near(r, r.spawn + r.Fwd * 20f - r.Right * 18f);
+        nest.transform.rotation = tRot;        // The sunken stone: an open spot near the trail, well clear of the dinosaur's clearing and the log.
+        var bossClearing = Ahead(r, 17f);
+        var holdWant = r.spawn + r.Fwd * 20f - r.Right * 18f;
+        var holdPos = r.open.Where(p => (p - bossClearing).magnitude > 14f && (p - logAt).magnitude > 7f && (p - platePos).magnitude > 6f)
+            .OrderBy(p => (p - holdWant).magnitude).DefaultIfEmpty(Near(r, holdWant)).First();
         Prim(PrimitiveType.Cylinder, "SunkenStone", r.root, holdPos + Vector3.up * 0.06f, new Vector3(3f, 0.12f, 3f), Mat("Plate_Glow", new Color(0.4f, 0.38f, 0.33f), 0.2f, 0f, new Color(1f, 0.6f, 0.2f) * 0.6f));
         var hold = AddZone(r, holdPos, "SunkenStone", SizeZone.Need.Big, new Vector3(3.2f, 4f, 3.2f), 6f);
         PointLight(r.root, holdPos + Vector3.up * 1.5f, new Color(1f, 0.6f, 0.2f), 1.5f, 5f);
@@ -1194,7 +1207,13 @@ public static class GameBuilder
             Raptor("Raptor_Nest2", Near(r, logAt + r.Fwd * 7f + r.Right * 3f), nest, hold);
             Raptor("Raptor_Nest3", Near(r, holdPos + r.Right * 6f), hold);
             for (int i = 0; i < 3; i++)
-                Raptor("Raptor_Pack" + (i + 1), Near(r, arena + Quaternion.Euler(0, 120f * i + 40f, 0) * r.Fwd * 8f), bc);
+            {
+                // Pack raptors sleep around the clearing, never on the stone, the log or the trail.
+                var wantAt = arena + Quaternion.Euler(0, 120f * i + 40f, 0) * r.Fwd * 8f;
+                var at = r.open.Where(p => (p - holdPos).magnitude > 8f && (p - logAt).magnitude > 6f && (p - platePos).magnitude > 6f && (p - arena).magnitude < 12f)
+                    .OrderBy(p => (p - wantAt).magnitude).DefaultIfEmpty(Near(r, wantAt)).First();
+                Raptor("Raptor_Pack" + (i + 1), at, bc);
+            }
             UnityEngine.Object.DestroyImmediate(proto);
         }
         AddTinies(r, 6, Ahead(r, 6f));

@@ -488,3 +488,13 @@ For each room it:
 - **Pylons and F.** Warden-7's searchlight chased Clara at 3.4 m/s and sat on her the whole time (8/8 samples), and being spotted silently resets the overload. So F seemed to do nothing. Until now this was hidden by the jump exploit removed in Step 30.
   - Shrinking now makes the light *lose* her: it sweeps random spots away from her, and keeps searching for 3.5 s after she grows back. Measured: about 4 s free, enough for the 2 s overload.
   - Pressing F while in the light now explains what to do.
+
+## Step 32: Jungle stone and log fixes
+
+- **Sleeping raptor on the sunken stone.** The stone could land on the edge of Skullcrusher's clearing, right where a pack raptor sleeps until the boss fight. Now:
+  - The stone is chosen from open ground at least 14 m from the clearing (it ended up 21 m away), and away from the log and the plate.
+  - Pack raptors spawn at least 8 m from the stone. The only raptor near it is the one that attacks while you hold it.
+- **The hollow log was hard to enter.**
+  - The level floor made a lip of up to about 0.4 m, and Small Clara's step is about 0.11 m. The floor is removed, since the site is flat to within 0.3 m anyway.
+  - The solid end discs, which looked closed, are replaced with open cut-wood frames, and there's a warm light at each opening.
+  - Tested: Small Clara walks in from the ground (nest done), and crawling at normal size passes all the way through.
